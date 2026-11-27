@@ -198,18 +198,25 @@ function AdminChatbot() {
     }
   }, []);
 
-  // ── UC024: Categorize queries via Gemini ──────────────────────────────────
+  // ── UC024: Categorize unprocessed queries via Gemini (persisted in DB) ────
   const fetchCategorize = useCallback(async () => {
     setCatLoading(true);
     setCatError("");
     setCatRan(true);
     try {
       const res = await fetch(`${API_BASE}/admin/chatbot/categorize`, {
+        method: "POST",
         headers: getAuthHeaders(),
       });
-      if (!res.ok) throw new Error("Categorization failed. Please try again.");
-      const json = await res.json();
-      // Build category rows grouped by topic
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json.categorize_failed) {
+        throw new Error(
+          json.error ||
+            json.message ||
+            "Categorisation failed. Please try again.",
+        );
+      }
+      // Build category rows grouped by persisted topic
       const grouped = {};
       (json.results || []).forEach((r) => {
         const topic = r.topic || "Other";
@@ -220,12 +227,13 @@ function AdminChatbot() {
         if (!grouped[topic].sample) grouped[topic].sample = r.query;
       });
       setCatRows(Object.values(grouped).sort((a, b) => b.count - a.count));
+      fetchAnalytics();
     } catch (err) {
-      setCatError(err.message);
+      setCatError(err.message || "Categorisation failed. Please try again.");
     } finally {
       setCatLoading(false);
     }
-  }, []);
+  }, [fetchAnalytics]);
 
   // ── Generate FAQ from conversations ───────────────────────────────────────
   const [faqGenLoading, setFaqGenLoading] = React.useState(false);

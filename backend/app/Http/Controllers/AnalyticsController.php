@@ -7,6 +7,7 @@ use App\Models\ChatMessage;
 use App\Models\Complaint;
 use App\Models\ComplaintCategory;
 use App\Models\User;
+use App\Services\QueryCategorizationService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -23,6 +24,11 @@ class AnalyticsController extends Controller
         'Bukit Batu',
         'Sedenak',
     ];
+
+    public function __construct(
+        private readonly QueryCategorizationService $categorizationService
+    ) {
+    }
     /**
      * UC027: Generate Analytics Report
      *
@@ -356,53 +362,6 @@ class AnalyticsController extends Controller
             ];
         }
 
-        $messages = $userMessagesQuery->orderBy('created_at', 'desc')->get();
-        $categoryKeywords = [
-            'Kebersihan' => ['sampah', 'sarap', 'buang', 'kotor', 'waste', 'berbau', 'bersih'],
-            'Infrastruktur' => ['jalan', 'rosak', 'longkang', 'banjir', 'lampu', 'tiang', 'parit'],
-            'Fasiliti' => ['fasiliti', 'tandas', 'taman', 'padang', 'gelanggang', 'facility'],
-            'Lesen' => ['lesen', 'license', 'renew', 'perniagaan', 'permit', 'business'],
-            'Status Aduan' => ['status', 'semak', 'check', 'progress', 'update', 'tracker'],
-            'Pertanyaan Am' => ['jumpa', 'pegawai', 'officer', 'waktu', 'hour', 'office', 'telefon', 'contact'],
-            'Salam' => ['hello', 'hi', 'helo', 'hai', 'salam', 'selamat'],
-        ];
-
-        $grouped = [];
-        foreach ($messages as $msg) {
-            $msgLower = mb_strtolower($msg->message);
-            $matched = 'Lain-lain';
-            $maxScore = 0;
-
-            foreach ($categoryKeywords as $topic => $keywords) {
-                $score = 0;
-                foreach ($keywords as $kw) {
-                    if (str_contains($msgLower, $kw)) {
-                        $score++;
-                    }
-                }
-                if ($score > $maxScore) {
-                    $maxScore = $score;
-                    $matched = $topic;
-                }
-            }
-
-            if (!isset($grouped[$matched])) {
-                $grouped[$matched] = ['topic' => $matched, 'count' => 0, 'messages' => []];
-            }
-            $grouped[$matched]['count']++;
-            if (count($grouped[$matched]['messages']) < 5 && !in_array($msg->message, $grouped[$matched]['messages'], true)) {
-                $grouped[$matched]['messages'][] = $msg->message;
-            }
-        }
-
-        uasort($grouped, fn($a, $b) => $b['count'] <=> $a['count']);
-        $commonQuestions = array_values(array_map(fn($g) => [
-            'topic' => $g['topic'],
-            'count' => $g['count'],
-            'pct' => $userMessages > 0 ? round(($g['count'] / $userMessages) * 100, 1) . '%' : '0%',
-            'messages' => $g['messages'],
-        ], $grouped));
-
         return [
             'total_conversations' => $totalConversations,
             'total_messages' => $totalMessages,
@@ -414,7 +373,7 @@ class AnalyticsController extends Controller
                 'pending' => (clone $convQuery)->where('status', 'pending')->count(),
             ],
             'daily_sessions' => $dailySessions,
-            'common_questions' => $commonQuestions,
+            'common_questions' => $this->categorizationService->getPersistedTopicBreakdown($from, $to),
         ];
     }
 

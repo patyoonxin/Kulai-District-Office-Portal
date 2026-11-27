@@ -158,6 +158,7 @@ Route::middleware(['auth:sanctum', 'admin'])->prefix('admin/chatbot')->group(fun
     Route::get('/analyze', [ChatbotAnalyticsController::class, 'analyze']);
     Route::get('/interpret', [ChatbotAnalyticsController::class, 'interpretQueries']);
     Route::get('/categorize', [ChatbotAnalyticsController::class, 'categorizeQueries']);
+    Route::post('/categorize', [ChatbotAnalyticsController::class, 'categorizeQueries']);
     Route::post('/generate-faq', [ChatbotAnalyticsController::class, 'generateFaqFromConversations']);
     Route::post('/save-faq', [ChatbotAnalyticsController::class, 'saveSelectedFaq']);
 });

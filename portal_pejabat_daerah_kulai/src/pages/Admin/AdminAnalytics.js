@@ -329,8 +329,8 @@ function Modal({ open, onClose, title, subtitle, children }) {
 function AdminAnalytics() {
   const [activeTab, setActiveTab] = useState("overview");
 
-  // ── Shared Backend Filters ────────────────────────────────────────────────
-  const [monthRange, setMonthRange] = useState(6);
+  // ── Shared Backend Filters (cleared by default = All time) ────────────────
+  const [monthRange, setMonthRange] = useState(null);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [selectedCategoryId, setSelectedCategoryId] = useState("");
@@ -343,13 +343,15 @@ function AdminAnalytics() {
   const [loadingOverview, setLoadingOverview] = useState(true);
   const [overviewError, setOverviewError] = useState("");
 
-  // ── Tab 2: AI Query Categorisation (UC024 workspace ready for Step 4) ─────
+  // ── Tab 2: AI Query Categorisation (UC024 - Persisted in DB) ──────────────
   const [catResults, setCatResults] = useState([]);
+  const [catPersistedCount, setCatPersistedCount] = useState(0);
+  const [catUnprocessedCount, setCatUnprocessedCount] = useState(0);
   const [catLoading, setCatLoading] = useState(false);
+  const [catRunning, setCatRunning] = useState(false);
   const [catError, setCatError] = useState("");
   const [catTopicFilter, setCatTopicFilter] = useState("");
   const [catTypeFilter, setCatTypeFilter] = useState("");
-  const [catRan, setCatRan] = useState(false);
 
   // ── Tab 3: Standard Reports & AI Assistant workspace ──────────────────────
   const [previewMeta, setPreviewMeta] = useState(null);
@@ -366,7 +368,7 @@ function AdminAnalytics() {
       if (startDate || endDate) {
         if (startDate) params.set("start_date", startDate);
         if (endDate) params.set("end_date", endDate);
-      } else {
+      } else if (monthRange) {
         params.set("months", String(monthRange));
       }
       if (selectedCategoryId) params.set("category_id", selectedCategoryId);
@@ -432,7 +434,7 @@ function AdminAnalytics() {
     } catch (err) {
       setOverviewError(
         err.message ||
-          "Unable to load analytics data. Check your admin session and try again.",
+        "Unable to load analytics data. Check your admin session and try again.",
       );
     } finally {
       setLoadingOverview(false);
@@ -443,27 +445,63 @@ function AdminAnalytics() {
     fetchOverview();
   }, [fetchOverview]);
 
-  const handleRunCategorisation = async () => {
+  const fetchPersistedCategorisation = useCallback(async () => {
     setCatLoading(true);
     setCatError("");
-    setCatRan(true);
     try {
-      const res = await fetch(`${API_BASE}/admin/chatbot/categorize`, {
-        headers: getAuthHeaders(),
-      });
+      const res = await fetch(
+        `${API_BASE}/admin/chatbot/categorize?mode=persisted`,
+        { headers: getAuthHeaders() },
+      );
       const json = await res.json().catch(() => ({}));
-      if (!res.ok || json.categorize_failed) {
+      if (!res.ok) {
         throw new Error(
-          json.error ||
-            json.message ||
-            "Categorisation failed. Please try again.",
+          json.message || "Failed to load persisted query categories.",
         );
       }
       setCatResults(json.results || []);
+      setCatPersistedCount(json.persisted_count ?? 0);
+      setCatUnprocessedCount(json.unprocessed_count ?? 0);
+    } catch (err) {
+      setCatError(
+        err.message || "Failed to load persisted query categories.",
+      );
+    } finally {
+      setCatLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === "categorisation") {
+      fetchPersistedCategorisation();
+    }
+  }, [activeTab, fetchPersistedCategorisation]);
+
+  const handleRunCategorisation = async () => {
+    setCatRunning(true);
+    setCatError("");
+    try {
+      const res = await fetch(`${API_BASE}/admin/chatbot/categorize`, {
+        method: "POST",
+        headers: getAuthHeaders(),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (Array.isArray(json.results)) {
+        setCatResults(json.results);
+        setCatPersistedCount(json.persisted_count ?? 0);
+        setCatUnprocessedCount(json.unprocessed_count ?? 0);
+      }
+      if (!res.ok || json.categorize_failed) {
+        throw new Error(
+          json.error ||
+          json.message ||
+          "Categorisation failed. Please try again.",
+        );
+      }
     } catch (err) {
       setCatError(err.message || "Categorisation failed. Please try again.");
     } finally {
-      setCatLoading(false);
+      setCatRunning(false);
     }
   };
 
@@ -548,7 +586,7 @@ function AdminAnalytics() {
   };
 
   const resetFilters = () => {
-    setMonthRange(6);
+    setMonthRange(null);
     setStartDate("");
     setEndDate("");
     setSelectedCategoryId("");
@@ -624,7 +662,9 @@ function AdminAnalytics() {
   const periodLabel =
     startDate || endDate
       ? `${startDate || "Start"} to ${endDate || "Today"}`
-      : `Last ${monthRange} months`;
+      : monthRange
+        ? `Last ${monthRange} months`
+        : "All time";
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -719,7 +759,7 @@ function AdminAnalytics() {
                         onClick={() => {
                           setStartDate("");
                           setEndDate("");
-                          setMonthRange(m);
+                          setMonthRange(monthRange === m ? null : m);
                         }}
                         style={{
                           minHeight: 36,
@@ -1596,23 +1636,56 @@ function AdminAnalytics() {
                     color: "#111827",
                   }}
                 >
-                  AI Query Categorisation (UC024)
+                  AI Query Categorisation
                 </h2>
                 <p
                   style={{ margin: "4px 0 0", fontSize: 12, color: "#4b5563" }}
                 >
-                  Classify citizen chatbot queries by topic, query type, and
-                  intent without sentiment scoring.
+                  Persisted in database. Only unprocessed user messages are sent
+                  to Gemini with automatic single retry.
                 </p>
               </div>
-              <Btn
-                primary
-                disabled={catLoading}
-                onClick={handleRunCategorisation}
-                style={{ minHeight: 44, background: "#1a4fa0" }}
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 10,
+                  flexWrap: "wrap",
+                }}
               >
-                {catLoading ? "Categorising..." : "Categorise Queries"}
-              </Btn>
+                <span
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 600,
+                    padding: "6px 10px",
+                    borderRadius: 6,
+                    background: "#dcfce7",
+                    color: "#166534",
+                  }}
+                >
+                  Persisted: {catPersistedCount}
+                </span>
+                <span
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 600,
+                    padding: "6px 10px",
+                    borderRadius: 6,
+                    background: "#fef3c7",
+                    color: "#92400e",
+                  }}
+                >
+                  Unprocessed: {catUnprocessedCount}
+                </span>
+                <Btn
+                  primary
+                  disabled={catRunning}
+                  onClick={handleRunCategorisation}
+                  style={{ minHeight: 44, background: "#1a4fa0" }}
+                >
+                  {catRunning ? "Categorising..." : "Categorise Unprocessed"}
+                </Btn>
+              </div>
             </div>
 
             {catError && (
@@ -1636,7 +1709,7 @@ function AdminAnalytics() {
                 <Btn
                   small
                   onClick={handleRunCategorisation}
-                  disabled={catLoading}
+                  disabled={catRunning}
                 >
                   Retry
                 </Btn>
@@ -1726,20 +1799,7 @@ function AdminAnalytics() {
               </div>
             </div>
 
-            {!catRan ? (
-              <div
-                style={{
-                  padding: "32px 12px",
-                  textAlign: "center",
-                  color: "#4b5563",
-                  fontSize: 13,
-                }}
-              >
-                Click <strong>Categorise Queries</strong> to load and classify
-                chatbot queries. DB persistence and single-retry sync will be
-                completed in Step 4.
-              </div>
-            ) : catLoading ? (
+            {catLoading ? (
               <div
                 style={{
                   padding: "32px 0",
@@ -1748,7 +1808,7 @@ function AdminAnalytics() {
                   fontSize: 13,
                 }}
               >
-                Categorising chatbot queries...
+                Loading persisted chatbot queries...
               </div>
             ) : filteredCatResults.length === 0 ? (
               <div
@@ -1782,7 +1842,7 @@ function AdminAnalytics() {
                         "Category",
                         "Type",
                         "Intent",
-                        "Status",
+                        "DB Status",
                         "Time",
                       ].map((h) => (
                         <th
@@ -1834,8 +1894,28 @@ function AdminAnalytics() {
                         <td style={{ padding: "10px", color: "#374151" }}>
                           {row.intent || "-"}
                         </td>
-                        <td style={{ padding: "10px", color: "#374151" }}>
-                          {row.status || "categorized"}
+                        <td style={{ padding: "10px" }}>
+                          <span
+                            style={{
+                              display: "inline-block",
+                              padding: "2px 8px",
+                              borderRadius: 4,
+                              fontSize: 11,
+                              fontWeight: 600,
+                              background:
+                                row.status === "persisted"
+                                  ? "#dcfce7"
+                                  : "#fef3c7",
+                              color:
+                                row.status === "persisted"
+                                  ? "#166534"
+                                  : "#92400e",
+                            }}
+                          >
+                            {row.status === "persisted"
+                              ? "Persisted"
+                              : "Unprocessed"}
+                          </span>
                         </td>
                         <td
                           style={{
@@ -1867,7 +1947,7 @@ function AdminAnalytics() {
         >
           <Card style={{ borderRadius: 10 }}>
             <SectionHeader
-              title="Standard Reports (UC027 / UC028)"
+              title="Standard Reports"
               right={
                 <span style={{ fontSize: 12, color: "#4b5563" }}>
                   Active scope: {periodLabel}
