@@ -15,6 +15,14 @@ use Illuminate\Support\Collection;
 
 class AnalyticsController extends Controller
 {
+    private const KULAI_ZONES = [
+        'Senai',
+        'Kulai Town',
+        'Saleng',
+        'Indahpura',
+        'Bukit Batu',
+        'Sedenak',
+    ];
     /**
      * UC027: Generate Analytics Report
      *
@@ -114,6 +122,30 @@ class AnalyticsController extends Controller
         ]);
     }
 
+    /**
+     * Kulai District Complaint Hotspots ranked by zone.
+     */
+    public function hotspots(Request $request): JsonResponse
+    {
+        $validated = $this->validateFilters($request);
+        [$from, $to] = $this->resolveDateRange($validated);
+        $complaints = $this->fetchFilteredComplaints($validated, $from, $to);
+
+        return response()->json([
+            'generated_at' => Carbon::now()->toDateTimeString(),
+            'total_complaints' => $complaints->count(),
+            'filters' => [
+                'months' => $validated['months'] ?? null,
+                'start_date' => $from?->toDateString(),
+                'end_date' => $to?->toDateString(),
+                'category_id' => $validated['category_id'] ?? null,
+                'category' => $validated['category'] ?? null,
+                'zone' => $validated['zone'] ?? null,
+            ],
+            'hotspots' => $this->compileHotspots($complaints),
+        ]);
+    }
+
     private function validateFilters(Request $request): array
     {
         return $request->validate([
@@ -185,12 +217,18 @@ class AnalyticsController extends Controller
             });
         }
 
+        $complaints = $query->orderBy('created_at', 'desc')->get();
+
         if (!empty($validated['zone'])) {
-            $zone = mb_strtolower(trim($validated['zone']));
-            $query->whereRaw('LOWER(location) LIKE ?', ['%' . $zone . '%']);
+            $targetZone = mb_strtolower(trim($validated['zone']));
+            $complaints = $complaints->filter(function (Complaint $c) use ($targetZone) {
+                $normalized = mb_strtolower($this->normalizeZoneName($c->location));
+                $raw = mb_strtolower((string) $c->location);
+                return $normalized === $targetZone || str_contains($raw, $targetZone);
+            })->values();
         }
 
-        return $query->orderBy('created_at', 'desc')->get();
+        return $complaints;
     }
 
     private function compileComplaintDataset(Collection $complaints, ?Carbon $to, int $monthsCount): array
@@ -266,6 +304,7 @@ class AnalyticsController extends Controller
             'category_id' => $c->category_id,
             'status' => $c->status,
             'location' => $c->location,
+            'zone' => $this->normalizeZoneName($c->location),
             'user_name' => $c->user?->name ?? '-',
             'created_at' => $c->created_at?->format('d M Y'),
             'updated_at' => $c->updated_at?->format('d M Y'),
@@ -286,6 +325,7 @@ class AnalyticsController extends Controller
             'by_category' => $byCategory,
             'monthly_breakdown' => $monthly,
             'resolution_by_category' => $resolutionByCategory,
+            'hotspots' => $this->compileHotspots($complaints),
             'rows' => $rows,
         ];
     }
@@ -376,6 +416,100 @@ class AnalyticsController extends Controller
             'daily_sessions' => $dailySessions,
             'common_questions' => $commonQuestions,
         ];
+    }
+
+    private function compileHotspots(Collection $complaints): array
+    {
+        $total = $complaints->count();
+        $grouped = [];
+
+        foreach (self::KULAI_ZONES as $zone) {
+            $grouped[$zone] = [
+                'zone' => $zone,
+                'count' => 0,
+                'resolved' => 0,
+                'categories' => [],
+            ];
+        }
+
+        foreach ($complaints as $complaint) {
+            $zone = $this->normalizeZoneName($complaint->location);
+            if (!isset($grouped[$zone])) {
+                $grouped[$zone] = [
+                    'zone' => $zone,
+                    'count' => 0,
+                    'resolved' => 0,
+                    'categories' => [],
+                ];
+            }
+            $grouped[$zone]['count']++;
+            if ($complaint->status === 'Resolved') {
+                $grouped[$zone]['resolved']++;
+            }
+            $catName = $this->resolveCategoryName($complaint);
+            $grouped[$zone]['categories'][$catName] = ($grouped[$zone]['categories'][$catName] ?? 0) + 1;
+        }
+
+        uasort($grouped, fn($a, $b) => $b['count'] <=> $a['count']);
+
+        $maxCount = !empty($grouped) ? max(array_column($grouped, 'count')) : 0;
+        $hotspots = [];
+        $rank = 1;
+
+        foreach ($grouped as $g) {
+            arsort($g['categories']);
+            $dominant = array_key_first($g['categories']) ?? 'None';
+            $sharePct = $total > 0 ? round(($g['count'] / $total) * 100, 1) : 0.0;
+            $ratio = $maxCount > 0 ? ($g['count'] / $maxCount) : 0;
+            $density = $g['count'] === 0
+                ? 'Low'
+                : ($ratio >= 0.67 ? 'High' : ($ratio >= 0.34 ? 'Medium' : 'Low'));
+
+            $hotspots[] = [
+                'rank' => $rank++,
+                'zone' => $g['zone'],
+                'count' => $g['count'],
+                'share_pct' => $sharePct,
+                'dominant_category' => $dominant,
+                'density' => $density,
+                'resolved' => $g['resolved'],
+                'resolution_rate' => $g['count'] > 0 ? round(($g['resolved'] / $g['count']) * 100, 1) : 0.0,
+            ];
+        }
+
+        return $hotspots;
+    }
+
+    private function normalizeZoneName(?string $location): string
+    {
+        $raw = trim((string) $location);
+        if ($raw === '') {
+            return 'Unspecified';
+        }
+
+        $lower = mb_strtolower($raw);
+        $zoneMatchers = [
+            'Senai' => ['senai'],
+            'Kulai Town' => ['kulai town', 'bandar kulai', 'pekan kulai', 'kulaijaya'],
+            'Saleng' => ['saleng'],
+            'Indahpura' => ['indahpura', 'indah pura'],
+            'Bukit Batu' => ['bukit batu'],
+            'Sedenak' => ['sedenak'],
+        ];
+
+        foreach ($zoneMatchers as $zone => $needles) {
+            foreach ($needles as $needle) {
+                if (str_contains($lower, $needle)) {
+                    return $zone;
+                }
+            }
+        }
+
+        if (str_contains($lower, 'kulai')) {
+            return 'Kulai Town';
+        }
+
+        return $raw;
     }
 
     private function resolveCategoryName(Complaint $complaint): string
