@@ -178,7 +178,20 @@ Route::get('/faq-categories', [FaqController::class, 'categories']);
 // UC032: Admin FAQ Management
 Route::prefix('admin')->group(function () {
     Route::get('/faq', [FaqController::class, 'adminIndex']);
+    Route::get('/faq/bin', [FaqController::class, 'binIndex']);
+    Route::get('/faq/submissions', [FaqController::class, 'submissionsIndex']);
+    Route::post('/faq/submissions', [FaqController::class, 'storeSubmission']);
+    Route::put('/faq/submissions/{submissionId}', [FaqController::class, 'resubmitSubmission']);
+    Route::post('/faq/submissions/{submissionId}/approve', [FaqController::class, 'approveSubmission']);
+    Route::post('/faq/submissions/{submissionId}/reject', [FaqController::class, 'rejectSubmission']);
+    Route::post('/faq/semantic-check', [FaqController::class, 'semanticCheck']);
     Route::post('/faq', [FaqController::class, 'store']);
+    Route::get('/faq/{id}/versions', [FaqController::class, 'versions']);
+    Route::post('/faq/{id}/versions/{versionId}/restore', [FaqController::class, 'restoreVersion']);
+    Route::post('/faq/{id}/merge-keywords', [FaqController::class, 'mergeKeywords']);
+    Route::post('/faq/{id}/restore', [FaqController::class, 'restore']);
+    Route::delete('/faq/{id}/force', [FaqController::class, 'forceDestroy']);
+    Route::patch('/faq/{id}/extend-expiry', [FaqController::class, 'extendExpiry']);
     Route::put('/faq/{id}', [FaqController::class, 'update']);
     Route::delete('/faq/{id}', [FaqController::class, 'destroy']);
 });

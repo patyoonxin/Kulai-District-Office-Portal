@@ -12,15 +12,21 @@ class ChatbotController extends Controller
     {
         $message = strtolower(trim($request->message));
 
+        // Ensure overdue FAQs are auto-unpublished before chatbot reads knowledge base
+        Faq::expireOverdue();
+
         /*
         |--------------------------------------------------------------------------
-        | 1. Direct FAQ Match
+        | 1. Direct FAQ Match (Published FAQs only)
         |--------------------------------------------------------------------------
         */
 
-        $faq = Faq::where('keywords', 'LIKE', "%$message%")
-                    ->orWhere('question_eng', 'LIKE', "%$message%")
-                    ->orWhere('question_malay', 'LIKE', "%$message%")
+        $faq = Faq::where('status', 'published')
+                    ->where(function ($q) use ($message) {
+                        $q->where('keywords', 'LIKE', "%$message%")
+                          ->orWhere('question_eng', 'LIKE', "%$message%")
+                          ->orWhere('question_malay', 'LIKE', "%$message%");
+                    })
                     ->first();
 
         /*
@@ -39,17 +45,18 @@ class ChatbotController extends Controller
 
         /*
         |--------------------------------------------------------------------------
-        | 3. Get FAQ Data For Gemini Context
+        | 3. Get Published FAQ Data For Gemini Context
         |--------------------------------------------------------------------------
         */
 
-        $faqData = Faq::select(
-            'question_eng',
-            'answer_eng',
-            'question_malay',
-            'answer_malay',
-            'keywords'
-        )->get();
+        $faqData = Faq::where('status', 'published')
+            ->select(
+                'question_eng',
+                'answer_eng',
+                'question_malay',
+                'answer_malay',
+                'keywords'
+            )->get();
 
         /*
         |--------------------------------------------------------------------------
