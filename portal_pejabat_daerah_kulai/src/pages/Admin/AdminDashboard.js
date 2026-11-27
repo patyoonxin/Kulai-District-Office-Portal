@@ -24,6 +24,16 @@ import {
 
 const API_BASE = "http://127.0.0.1:8000/api";
 
+function getAuthHeaders(extra = {}) {
+  const token =
+    localStorage.getItem("authToken") || localStorage.getItem("token");
+  return {
+    Accept: "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...extra,
+  };
+}
+
 const CATEGORY_COLORS = [
   "#1a4fa0",
   "#639922",
@@ -50,10 +60,10 @@ function AdminDashboard() {
     try {
       const [compRes, chatRes] = await Promise.allSettled([
         fetch(`${API_BASE}/admin/analytics/generate?type=monthly`, {
-          headers: { Accept: "application/json" },
+          headers: getAuthHeaders(),
         }),
         fetch(`${API_BASE}/conversations`, {
-          headers: { Accept: "application/json" },
+          headers: getAuthHeaders(),
         }),
       ]);
 
@@ -66,7 +76,7 @@ function AdminDashboard() {
         // Fallback to complaints endpoint
         const res2 = await fetch(
           `${API_BASE}/admin/complaints?page=1&per_page=100`,
-          { headers: { Accept: "application/json" } },
+          { headers: getAuthHeaders() },
         );
         const data2 = await res2.json();
         setComplaints(Array.isArray(data2) ? data2 : data2.data || []);

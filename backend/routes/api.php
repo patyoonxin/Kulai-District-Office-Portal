@@ -141,7 +141,7 @@ Route::get('/admin/faq/latest', function () {
     return response()->json($faqs);
 });
 
-Route::prefix('admin/analytics')->group(function () {
+Route::middleware(['auth:sanctum', 'admin'])->prefix('admin/analytics')->group(function () {
     Route::get('/summary', [AnalyticsController::class, 'summary']);
     Route::get('/generate', [AnalyticsController::class, 'generate']);
     Route::post('/export', [AnalyticsController::class, 'export']);
@@ -153,11 +153,13 @@ Route::prefix('admin/analytics')->group(function () {
 |--------------------------------------------------------------------------
 | UC022 Analyze Chatbot Interactions : GET /api/admin/chatbot/analyze
 */
-Route::get('/admin/chatbot/analyze', [ChatbotAnalyticsController::class, 'analyze']);
-Route::get('/admin/chatbot/interpret', [ChatbotAnalyticsController::class, 'interpretQueries']);
-Route::get('/admin/chatbot/categorize', [ChatbotAnalyticsController::class, 'categorizeQueries']);
-Route::post('/admin/chatbot/generate-faq', [ChatbotAnalyticsController::class, 'generateFaqFromConversations']);
-Route::post('/admin/chatbot/save-faq', [ChatbotAnalyticsController::class, 'saveSelectedFaq']);
+Route::middleware(['auth:sanctum', 'admin'])->prefix('admin/chatbot')->group(function () {
+    Route::get('/analyze', [ChatbotAnalyticsController::class, 'analyze']);
+    Route::get('/interpret', [ChatbotAnalyticsController::class, 'interpretQueries']);
+    Route::get('/categorize', [ChatbotAnalyticsController::class, 'categorizeQueries']);
+    Route::post('/generate-faq', [ChatbotAnalyticsController::class, 'generateFaqFromConversations']);
+    Route::post('/save-faq', [ChatbotAnalyticsController::class, 'saveSelectedFaq']);
+});
 
 
 

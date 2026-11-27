@@ -29,7 +29,14 @@ class AnalyticsController extends Controller
      */
     public function generate(Request $request): JsonResponse
     {
-        $type = $request->input('type', 'monthly');
+        $validated = $request->validate([
+            'type' => ['nullable', 'in:monthly,chatbot,full'],
+            'months' => ['nullable', 'integer', 'in:3,6,12'],
+            'start_date' => ['nullable', 'date'],
+            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+        ]);
+
+        $type = $validated['type'] ?? 'monthly';
 
         // ── Shared base data ──────────────────────────────────────────────
         $complaints = Complaint::with('user')->get();
@@ -135,13 +142,16 @@ class AnalyticsController extends Controller
      */
     public function export(Request $request): JsonResponse
     {
-        $request->validate([
+        $validated = $request->validate([
             'format' => ['required', 'in:csv,pdf'],
-            'type' => ['nullable', 'string'],
+            'type' => ['nullable', 'in:monthly,chatbot,full'],
+            'months' => ['nullable', 'integer', 'in:3,6,12'],
+            'start_date' => ['nullable', 'date'],
+            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
         ]);
 
-        $format = $request->input('format');
-        $type = $request->input('type', 'monthly');
+        $format = $validated['format'];
+        $type = $validated['type'] ?? 'monthly';
 
         // Re-use generate logic to get the data
         $reportResponse = $this->generate($request);

@@ -20,6 +20,16 @@ import {
 
 const API_BASE = "http://127.0.0.1:8000/api";
 
+function getAuthHeaders(extra = {}) {
+  const token =
+    localStorage.getItem("authToken") || localStorage.getItem("token");
+  return {
+    Accept: "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...extra,
+  };
+}
+
 const DAY_COLORS = [
   "#b5d4f4",
   "#b5d4f4",
@@ -158,7 +168,7 @@ function AdminChatbot() {
     setError("");
     try {
       const res = await fetch(`${API_BASE}/admin/chatbot/analyze`, {
-        headers: { Accept: "application/json" },
+        headers: getAuthHeaders(),
       });
       if (!res.ok) throw new Error("Failed to load data. Please try again.");
       setData(await res.json());
@@ -176,7 +186,7 @@ function AdminChatbot() {
     setInterpRan(true);
     try {
       const res = await fetch(`${API_BASE}/admin/chatbot/interpret`, {
-        headers: { Accept: "application/json" },
+        headers: getAuthHeaders(),
       });
       if (!res.ok) throw new Error("AI service is currently unavailable.");
       const json = await res.json();
@@ -195,7 +205,7 @@ function AdminChatbot() {
     setCatRan(true);
     try {
       const res = await fetch(`${API_BASE}/admin/chatbot/categorize`, {
-        headers: { Accept: "application/json" },
+        headers: getAuthHeaders(),
       });
       if (!res.ok) throw new Error("Categorization failed. Please try again.");
       const json = await res.json();
@@ -235,10 +245,7 @@ function AdminChatbot() {
     try {
       const res = await fetch(`${API_BASE}/admin/chatbot/generate-faq`, {
         method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-        },
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
       });
       const json = await res.json();
       if (!res.ok || !json.success)
@@ -273,10 +280,7 @@ function AdminChatbot() {
     try {
       const res = await fetch(`${API_BASE}/admin/chatbot/save-faq`, {
         method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-        },
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ selected }),
       });
       const json = await res.json();

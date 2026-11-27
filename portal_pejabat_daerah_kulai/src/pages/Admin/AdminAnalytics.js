@@ -24,6 +24,16 @@ import {
 // ─── Constants ────────────────────────────────────────────────────────────────
 const API_BASE = "http://127.0.0.1:8000/api";
 
+function getAuthHeaders(extra = {}) {
+  const token =
+    localStorage.getItem("authToken") || localStorage.getItem("token");
+  return {
+    Accept: "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...extra,
+  };
+}
+
 const REPORT_CARDS = [
   {
     id: "monthly",
@@ -1033,7 +1043,7 @@ function AdminAnalytics() {
       // UC027: use dedicated analytics endpoint
       const res = await fetch(
         `${API_BASE}/admin/analytics/generate?type=monthly`,
-        { headers: { Accept: "application/json" } },
+        { headers: getAuthHeaders() },
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data?.message || "Failed to load data");
@@ -1045,7 +1055,7 @@ function AdminAnalytics() {
       try {
         const res2 = await fetch(
           `${API_BASE}/admin/complaints?page=1&per_page=100`,
-          { headers: { Accept: "application/json" } },
+          { headers: getAuthHeaders() },
         );
         const data2 = await res2.json();
         if (!res2.ok) throw new Error(data2?.message || "Failed to load data");
@@ -1154,7 +1164,7 @@ function AdminAnalytics() {
     if (card.id === "chatbot" || card.id === "full") {
       try {
         const res = await fetch(`${API_BASE}/admin/chatbot/analyze`, {
-          headers: { Accept: "application/json" },
+          headers: getAuthHeaders(),
         });
         const data = await res.json();
         setChatbotData(data);
