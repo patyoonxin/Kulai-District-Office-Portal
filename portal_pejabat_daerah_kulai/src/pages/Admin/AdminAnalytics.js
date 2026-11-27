@@ -1015,18 +1015,33 @@ function ExportFormatModal({ open, report, complaints, onClose, onConfirm }) {
 // ─── Main Component ───────────────────────────────────────────────────────────
 function AdminAnalytics() {
   const [complaints, setComplaints] = useState([]);
+  const [summaryData, setSummaryData] = useState({
+    total: 0,
+    resolved: 0,
+    in_progress: 0,
+    pending: 0,
+    rejected: 0,
+    resolution_rate: 0,
+  });
+  const [byStatusData, setByStatusData] = useState({});
+  const [byCategoryData, setByCategoryData] = useState({});
   const [monthlyBreakdown, setMonthlyBreakdown] = useState([]);
+  const [resolutionByCategoryData, setResolutionByCategoryData] = useState({});
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState("");
 
-  // UC025 - Trend filters
+  // UC025 - Backend trend filters
   const [monthRange, setMonthRange] = useState(6);
-  const [filterCategory, setFilterCategory] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [filterCategoryId, setFilterCategoryId] = useState("");
+  const [activeCategories, setActiveCategories] = useState([]);
 
   // UC027 - Generate Report
   const [generateOpen, setGenerateOpen] = useState(false);
   const [activeReport, setActiveReport] = useState(null);
   const [reportPreviewOpen, setReportPreviewOpen] = useState(false);
+  const [previewRows, setPreviewRows] = useState([]);
   const [chatbotData, setChatbotData] = useState(null);
 
   // UC028 - Export
@@ -1035,144 +1050,146 @@ function AdminAnalytics() {
   const [lastExport, setLastExport] = useState(null);
   const [exportError, setExportError] = useState("");
 
-  // ── Fetch complaints from API ──────────────────────────────────────────────
+  const buildFilterParams = useCallback(
+    (type = "monthly") => {
+      const params = new URLSearchParams();
+      params.set("type", type);
+      if (startDate || endDate) {
+        if (startDate) params.set("start_date", startDate);
+        if (endDate) params.set("end_date", endDate);
+      } else {
+        params.set("months", String(monthRange));
+      }
+      if (filterCategoryId) {
+        params.set("category_id", filterCategoryId);
+      }
+      return params.toString();
+    },
+    [monthRange, startDate, endDate, filterCategoryId],
+  );
+
+  // Fetch active categories directly from /api/complaint-categories/active
+  useEffect(() => {
+    let active = true;
+    fetch(`${API_BASE}/complaint-categories/active`, {
+      headers: getAuthHeaders(),
+    })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((json) => {
+        if (!active) return;
+        const list = Array.isArray(json)
+          ? json
+          : json.data || json.categories || [];
+        setActiveCategories(list);
+      })
+      .catch(() => {
+        if (active) setActiveCategories([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // ── Fetch filtered analytics from backend API ─────────────────────────────
   const fetchComplaints = useCallback(async () => {
     setLoading(true);
     setFetchError("");
     try {
-      // UC027: use dedicated analytics endpoint
-      const res = await fetch(
-        `${API_BASE}/admin/analytics/generate?type=monthly`,
-        { headers: getAuthHeaders() },
-      );
+      const query = buildFilterParams("monthly");
+      const res = await fetch(`${API_BASE}/admin/analytics/generate?${query}`, {
+        headers: getAuthHeaders(),
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.message || "Failed to load data");
-      // analytics endpoint returns { rows: [...], summary: {...} }
+
       setComplaints(data.rows || []);
-      if (data.monthly_breakdown) setMonthlyBreakdown(data.monthly_breakdown);
-    } catch {
-      // Fallback: complaints paginator
-      try {
-        const res2 = await fetch(
-          `${API_BASE}/admin/complaints?page=1&per_page=100`,
-          { headers: getAuthHeaders() },
-        );
-        const data2 = await res2.json();
-        if (!res2.ok) throw new Error(data2?.message || "Failed to load data");
-        const rows = Array.isArray(data2) ? data2 : data2.data || [];
-        setComplaints(rows);
-      } catch {
-        setFetchError("Failed to load data. Please check your internet connection.");
-      }
+      setSummaryData(
+        data.summary || {
+          total: 0,
+          resolved: 0,
+          in_progress: 0,
+          pending: 0,
+          rejected: 0,
+          resolution_rate: 0,
+        },
+      );
+      setByStatusData(data.by_status || {});
+      setByCategoryData(data.by_category || {});
+      setMonthlyBreakdown(data.monthly_breakdown || []);
+      setResolutionByCategoryData(data.resolution_by_category || {});
+    } catch (err) {
+      setFetchError(
+        err.message ||
+          "Failed to load data. Please check your internet connection.",
+      );
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [buildFilterParams]);
 
   useEffect(() => {
     fetchComplaints();
   }, [fetchComplaints]);
 
-  // ── Derived stats ─────────────────────────────────────────────────────────
-  const totalComplaints = complaints.length;
-  const resolved = complaints.filter((c) => c.status === "Resolved").length;
-  const inProgress = complaints.filter(
-    (c) => c.status === "In Progress",
-  ).length;
-  const pending = complaints.filter((c) => c.status === "Pending").length;
+  // ── Display stats directly from backend response ──────────────────────────
+  const totalComplaints = summaryData.total ?? 0;
+  const resolved = summaryData.resolved ?? 0;
+  const inProgress = summaryData.in_progress ?? 0;
+  const pending = summaryData.pending ?? 0;
+  const resolutionRate = summaryData.resolution_rate ?? 0;
 
   const byStatus = ["Pending", "In Progress", "Resolved", "Rejected"]
     .map((s) => ({
       name: s,
-      value: complaints.filter((c) => c.status === s).length,
+      value: byStatusData[s] ?? 0,
     }))
     .filter((d) => d.value > 0);
 
-  const byCategory = Object.entries(
-    complaints.reduce((acc, c) => {
-      acc[c.category] = (acc[c.category] || 0) + 1;
-      return acc;
-    }, {}),
-  ).map(([cat, count]) => ({ cat, count }));
+  const byCategory = Object.entries(byCategoryData).map(([cat, count]) => ({
+    cat,
+    count,
+  }));
 
-  const resolutionRate =
-    totalComplaints > 0 ? Math.round((resolved / totalComplaints) * 100) : 0;
+  const trendByMonth = monthlyBreakdown.map((d) => ({
+    month: d.month ? d.month.split(" ")[0] : "",
+    received: d.received ?? d.count ?? 0,
+    resolved: d.resolved ?? 0,
+  }));
 
-  // UC025: filtered complaints by category
-  const filteredComplaints = filterCategory
-    ? complaints.filter((c) => c.category === filterCategory)
-    : complaints;
-
-  // UC025 A2: Trend by month — use API monthly_breakdown if available
-  const now = new Date();
-  const trendByMonth = (() => {
-    if (monthlyBreakdown.length > 0 && !filterCategory) {
-      // Use API data — take last monthRange months
-      const data = monthlyBreakdown.slice(-monthRange);
-      return data.map((d) => ({
-        month: d.month ? d.month.split(" ")[0] : "",
-        received: d.received ?? d.count ?? 0,
-        resolved: d.resolved ?? 0,
-      }));
-    }
-    // Fallback: calculate from rows
-    return Array.from({ length: monthRange }, (_, i) => {
-      const d = new Date(
-        now.getFullYear(),
-        now.getMonth() - (monthRange - 1 - i),
-        1,
-      );
-      const label = d.toLocaleString("en-MY", { month: "short" });
-      const monthName = d.toLocaleString("en-MY", {
-        month: "long",
-        year: "numeric",
-      });
-      const monthRows = filteredComplaints.filter((c) => {
-        const ca = c.created_at || "";
-        return (
-          ca.includes(d.toLocaleString("en-MY", { month: "short" })) &&
-          ca.includes(String(d.getFullYear()))
-        );
-      });
-      return {
-        month: label,
-        received: monthRows.length,
-        resolved: monthRows.filter((c) => c.status === "Resolved").length,
-      };
-    });
-  })();
-
-  // UC025 A3: Resolution rate by category
-  const resolutionByCategory = Object.entries(
-    filteredComplaints.reduce((acc, c) => {
-      if (!acc[c.category]) acc[c.category] = { total: 0, resolved: 0 };
-      acc[c.category].total++;
-      if (c.status === "Resolved") acc[c.category].resolved++;
-      return acc;
-    }, {}),
-  )
-    .map(([cat, { total, resolved: res }]) => ({
+  const resolutionByCategory = Object.entries(resolutionByCategoryData)
+    .map(([cat, stats]) => ({
       cat,
-      total,
-      rate: total > 0 ? Math.round((res / total) * 100) : 0,
+      total: stats.total ?? 0,
+      rate: stats.rate ?? 0,
     }))
     .sort((a, b) => b.rate - a.rate);
 
-  // ── UC027: handle card click to preview then generate ────────────────────
+  // ── UC027: fetch separated dataset per report type (monthly / chatbot / full)
   const handleCardClick = async (card) => {
     setActiveReport(card);
-    if (card.id === "chatbot" || card.id === "full") {
-      try {
-        const res = await fetch(`${API_BASE}/admin/chatbot/analyze`, {
-          headers: getAuthHeaders(),
-        });
-        const data = await res.json();
-        setChatbotData(data);
-      } catch (err) {
-        console.error("Chatbot fetch error:", err);
+    setExportError("");
+    try {
+      const query = buildFilterParams(card.id);
+      const res = await fetch(`${API_BASE}/admin/analytics/generate?${query}`, {
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.message || "Failed to load report");
+
+      if (card.id === "monthly") {
+        setPreviewRows(data.rows || []);
+        setChatbotData(null);
+      } else if (card.id === "chatbot") {
+        setPreviewRows([]);
+        setChatbotData(data.chatbot || null);
+      } else {
+        setPreviewRows(data.rows || []);
+        setChatbotData(data.chatbot || null);
       }
+      setReportPreviewOpen(true);
+    } catch (err) {
+      setExportError(err.message || "Failed to generate report preview.");
     }
-    setReportPreviewOpen(true);
   };
 
   const handleGenerated = (card) => {
@@ -1414,7 +1431,12 @@ function AdminAnalytics() {
             {["3", "6", "12"].map((m) => (
               <button
                 key={m}
-                onClick={() => setMonthRange(Number(m))}
+                type="button"
+                onClick={() => {
+                  setStartDate("");
+                  setEndDate("");
+                  setMonthRange(Number(m));
+                }}
                 style={{
                   padding: "4px 12px",
                   fontSize: 11,
@@ -1422,24 +1444,76 @@ function AdminAnalytics() {
                   cursor: "pointer",
                   fontWeight: 500,
                   border:
-                    monthRange === Number(m) ? "none" : "1px solid #d3d1c7",
-                  background: monthRange === Number(m) ? "#1a4fa0" : "#f1efe8",
-                  color: monthRange === Number(m) ? "#fff" : "#1a1a1a",
+                    !startDate && !endDate && monthRange === Number(m)
+                      ? "none"
+                      : "1px solid #d3d1c7",
+                  background:
+                    !startDate && !endDate && monthRange === Number(m)
+                      ? "#1a4fa0"
+                      : "#f1efe8",
+                  color:
+                    !startDate && !endDate && monthRange === Number(m)
+                      ? "#fff"
+                      : "#1a1a1a",
                 }}
               >
                 {m} months
               </button>
             ))}
           </div>
+          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            <label
+              htmlFor="analytics-start-date"
+              style={{ fontSize: 11, color: "#888780" }}
+            >
+              From:
+            </label>
+            <input
+              id="analytics-start-date"
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              style={{
+                fontSize: 11,
+                padding: "4px 8px",
+                borderRadius: 6,
+                border: "1px solid #d3d1c7",
+                background: "#f8f7f4",
+                color: "#1a1a1a",
+              }}
+            />
+            <label
+              htmlFor="analytics-end-date"
+              style={{ fontSize: 11, color: "#888780" }}
+            >
+              To:
+            </label>
+            <input
+              id="analytics-end-date"
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              style={{
+                fontSize: 11,
+                padding: "4px 8px",
+                borderRadius: 6,
+                border: "1px solid #d3d1c7",
+                background: "#f8f7f4",
+                color: "#1a1a1a",
+              }}
+            />
+          </div>
           <div style={{ display: "flex", gap: 6, marginLeft: 8 }}>
-            <span
+            <label
+              htmlFor="analytics-category-filter"
               style={{ fontSize: 11, color: "#888780", alignSelf: "center" }}
             >
               Category:
-            </span>
+            </label>
             <select
-              value={filterCategory}
-              onChange={(e) => setFilterCategory(e.target.value)}
+              id="analytics-category-filter"
+              value={filterCategoryId}
+              onChange={(e) => setFilterCategoryId(e.target.value)}
               style={{
                 fontSize: 11,
                 padding: "4px 8px",
@@ -1451,31 +1525,34 @@ function AdminAnalytics() {
               }}
             >
               <option value="">All</option>
-              {[
-                ...new Set(complaints.map((c) => c.category).filter(Boolean)),
-              ].map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
+              {activeCategories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
                 </option>
               ))}
             </select>
           </div>
-          {filterCategory && (
-            <button
-              onClick={() => setFilterCategory("")}
-              style={{
-                fontSize: 11,
-                padding: "4px 10px",
-                borderRadius: 6,
-                border: "1px solid #d3d1c7",
-                background: "#f1efe8",
-                color: "#888780",
-                cursor: "pointer",
-              }}
-            >
-              ✕ Reset
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              setFilterCategoryId("");
+              setStartDate("");
+              setEndDate("");
+              setMonthRange(6);
+            }}
+            style={{
+              fontSize: 11,
+              padding: "4px 10px",
+              borderRadius: 6,
+              border: "1px solid #d3d1c7",
+              background: "#f1efe8",
+              color: "#555",
+              cursor: "pointer",
+              fontWeight: 500,
+            }}
+          >
+            Reset
+          </button>
         </div>
       </Card>
 
@@ -1913,7 +1990,7 @@ function AdminAnalytics() {
       <ReportPreviewModal
         open={reportPreviewOpen}
         report={activeReport}
-        complaints={complaints}
+        complaints={previewRows}
         chatbotData={chatbotData}
         onClose={() => setReportPreviewOpen(false)}
         onExport={handleExportFromPreview}

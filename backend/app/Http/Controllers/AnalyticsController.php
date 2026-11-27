@@ -2,44 +2,101 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ChatConversation;
+use App\Models\ChatMessage;
 use App\Models\Complaint;
+use App\Models\ComplaintCategory;
 use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Carbon\Carbon;
+use Illuminate\Support\Collection;
 
 class AnalyticsController extends Controller
 {
     /**
      * UC027: Generate Analytics Report
      *
-     * Retrieves and compiles all relevant data from the database
-     * to produce a structured analytics report for the admin.
-     *
-     * Supports report types:
-     *   - monthly    : complaint statistics by month
-     *   - chatbot    : (placeholder — extend when chatbot logs are available)
-     *   - resolution : resolution rate by category
-     *   - users      : user registration & activity summary
-     *   - faq        : (placeholder)
-     *   - escalation : (placeholder)
-     *
-     * @param  Request  $request
-     * @return JsonResponse
+     * Supports backend filters (months / start_date + end_date, category_id / category, zone)
+     * and separates output payloads by report type:
+     *   - monthly : filtered complaint metrics, trends, and rows
+     *   - chatbot : chatbot conversations, messages, daily sessions, and common topics
+     *   - full    : combined complaint and chatbot datasets
      */
     public function generate(Request $request): JsonResponse
     {
+        $validated = $this->validateFilters($request);
+        $type = $validated['type'] ?? 'monthly';
+        [$from, $to, $monthsCount] = $this->resolveDateRange($validated);
+
+        $payload = [
+            'report_type' => $type,
+            'generated_at' => Carbon::now()->toDateTimeString(),
+            'filters' => [
+                'months' => $validated['months'] ?? null,
+                'start_date' => $from?->toDateString(),
+                'end_date' => $to?->toDateString(),
+                'category_id' => $validated['category_id'] ?? null,
+                'category' => $validated['category'] ?? null,
+                'zone' => $validated['zone'] ?? null,
+            ],
+        ];
+
+        if ($type === 'monthly' || $type === 'full') {
+            $complaints = $this->fetchFilteredComplaints($validated, $from, $to);
+            $payload = array_merge(
+                $payload,
+                $this->compileComplaintDataset($complaints, $to, $monthsCount)
+            );
+        }
+
+        if ($type === 'chatbot' || $type === 'full') {
+            $payload['chatbot'] = $this->compileChatbotDataset($from, $to);
+        }
+
+        return response()->json($payload);
+    }
+
+    /**
+     * UC028: Export Analytics Report
+     */
+    public function export(Request $request): JsonResponse
+    {
         $validated = $request->validate([
+            'format' => ['required', 'in:csv,pdf'],
             'type' => ['nullable', 'in:monthly,chatbot,full'],
             'months' => ['nullable', 'integer', 'in:3,6,12'],
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+            'category_id' => ['nullable', 'integer', 'exists:complaint_categories,id'],
+            'category' => ['nullable', 'string', 'max:100'],
+            'zone' => ['nullable', 'string', 'max:100'],
         ]);
 
+        $format = $validated['format'];
         $type = $validated['type'] ?? 'monthly';
 
-        // ── Shared base data ──────────────────────────────────────────────
-        $complaints = Complaint::with('user')->get();
+        $reportResponse = $this->generate($request);
+        $reportData = json_decode($reportResponse->getContent(), true);
+
+        return response()->json([
+            'status' => 'ready',
+            'format' => $format,
+            'report_type' => $type,
+            'exported_at' => Carbon::now()->toDateTimeString(),
+            'data' => $reportData,
+        ]);
+    }
+
+    /**
+     * Quick filtered summary stats for the analytics dashboard metrics cards.
+     */
+    public function summary(Request $request): JsonResponse
+    {
+        $validated = $this->validateFilters($request);
+        [$from, $to] = $this->resolveDateRange($validated);
+        $complaints = $this->fetchFilteredComplaints($validated, $from, $to);
 
         $total = $complaints->count();
         $resolved = $complaints->where('status', 'Resolved')->count();
@@ -47,9 +104,104 @@ class AnalyticsController extends Controller
         $pending = $complaints->where('status', 'Pending')->count();
         $rejected = $complaints->where('status', 'Rejected')->count();
 
+        return response()->json([
+            'total' => $total,
+            'resolved' => $resolved,
+            'in_progress' => $inProgress,
+            'pending' => $pending,
+            'rejected' => $rejected,
+            'resolution_rate' => $total > 0 ? round(($resolved / $total) * 100, 1) : 0,
+        ]);
+    }
+
+    private function validateFilters(Request $request): array
+    {
+        return $request->validate([
+            'type' => ['nullable', 'in:monthly,chatbot,full'],
+            'months' => ['nullable', 'integer', 'in:3,6,12'],
+            'start_date' => ['nullable', 'date'],
+            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+            'category_id' => ['nullable', 'integer', 'exists:complaint_categories,id'],
+            'category' => ['nullable', 'string', 'max:100'],
+            'zone' => ['nullable', 'string', 'max:100'],
+        ]);
+    }
+
+    private function resolveDateRange(array $validated): array
+    {
+        if (!empty($validated['start_date']) || !empty($validated['end_date'])) {
+            $from = !empty($validated['start_date'])
+                ? Carbon::parse($validated['start_date'])->startOfDay()
+                : Carbon::now()->subMonths(12)->startOfDay();
+            $to = !empty($validated['end_date'])
+                ? Carbon::parse($validated['end_date'])->endOfDay()
+                : Carbon::now()->endOfDay();
+            $monthsCount = max(1, min(12, (int) $from->diffInMonths($to) + 1));
+
+            return [$from, $to, $monthsCount];
+        }
+
+        if (!empty($validated['months'])) {
+            $months = (int) $validated['months'];
+
+            return [
+                Carbon::now()->subMonths($months - 1)->startOfMonth(),
+                Carbon::now()->endOfDay(),
+                $months,
+            ];
+        }
+
+        return [null, null, 12];
+    }
+
+    private function fetchFilteredComplaints(array $validated, ?Carbon $from, ?Carbon $to): Collection
+    {
+        /** @var Builder $query */
+        $query = Complaint::with(['user', 'category']);
+
+        if ($from && $to) {
+            $query->whereBetween('created_at', [$from, $to]);
+        }
+
+        if (!empty($validated['category_id'])) {
+            $catModel = ComplaintCategory::find($validated['category_id']);
+            $query->where(function ($q) use ($validated, $catModel) {
+                $q->where('category_id', $validated['category_id']);
+                if ($catModel) {
+                    $q->orWhere(function ($legacy) use ($catModel) {
+                        $legacy->whereNull('category_id')
+                            ->whereRaw('LOWER(category) = ?', [mb_strtolower($catModel->name)]);
+                    });
+                }
+            });
+        } elseif (!empty($validated['category'])) {
+            $catName = trim($validated['category']);
+            $catModel = ComplaintCategory::whereRaw('LOWER(name) = ?', [mb_strtolower($catName)])->first();
+            $query->where(function ($q) use ($catName, $catModel) {
+                if ($catModel) {
+                    $q->where('category_id', $catModel->id);
+                }
+                $q->orWhereRaw('LOWER(category) = ?', [mb_strtolower($catName)]);
+            });
+        }
+
+        if (!empty($validated['zone'])) {
+            $zone = mb_strtolower(trim($validated['zone']));
+            $query->whereRaw('LOWER(location) LIKE ?', ['%' . $zone . '%']);
+        }
+
+        return $query->orderBy('created_at', 'desc')->get();
+    }
+
+    private function compileComplaintDataset(Collection $complaints, ?Carbon $to, int $monthsCount): array
+    {
+        $total = $complaints->count();
+        $resolved = $complaints->where('status', 'Resolved')->count();
+        $inProgress = $complaints->where('status', 'In Progress')->count();
+        $pending = $complaints->where('status', 'Pending')->count();
+        $rejected = $complaints->where('status', 'Rejected')->count();
         $resolutionRate = $total > 0 ? round(($resolved / $total) * 100, 1) : 0;
 
-        // ── By status ─────────────────────────────────────────────────────
         $byStatus = [
             'Pending' => $pending,
             'In Progress' => $inProgress,
@@ -57,16 +209,42 @@ class AnalyticsController extends Controller
             'Rejected' => $rejected,
         ];
 
-        // ── By category ───────────────────────────────────────────────────
-        $byCategory = $complaints->groupBy('category')->map(fn($g) => $g->count())->toArray();
+        $byCategory = [];
+        $resolutionByCategory = [];
 
-        // ── Monthly breakdown (last 12 months) ────────────────────────────
+        foreach ($complaints as $complaint) {
+            $catName = $this->resolveCategoryName($complaint);
+            $byCategory[$catName] = ($byCategory[$catName] ?? 0) + 1;
+
+            if (!isset($resolutionByCategory[$catName])) {
+                $resolutionByCategory[$catName] = [
+                    'total' => 0,
+                    'resolved' => 0,
+                    'rate' => 0,
+                ];
+            }
+
+            $resolutionByCategory[$catName]['total']++;
+            if ($complaint->status === 'Resolved') {
+                $resolutionByCategory[$catName]['resolved']++;
+            }
+        }
+
+        arsort($byCategory);
+        foreach ($resolutionByCategory as $catName => $stats) {
+            $resolutionByCategory[$catName]['rate'] = $stats['total'] > 0
+                ? round(($stats['resolved'] / $stats['total']) * 100, 1)
+                : 0;
+        }
+
+        $anchorEnd = $to ? $to->copy()->startOfMonth() : Carbon::now()->startOfMonth();
         $monthly = [];
-        for ($i = 11; $i >= 0; $i--) {
-            $month = Carbon::now()->subMonths($i);
-            $monthComplaints = $complaints->filter(function ($c) use ($month) {
-                return Carbon::parse($c->created_at)->format('Y-m') === $month->format('Y-m');
-            });
+        for ($i = $monthsCount - 1; $i >= 0; $i--) {
+            $month = $anchorEnd->copy()->subMonths($i);
+            $ym = $month->format('Y-m');
+            $monthComplaints = $complaints->filter(
+                fn($c) => $c->created_at && Carbon::parse($c->created_at)->format('Y-m') === $ym
+            );
             $monthly[] = [
                 'month' => $month->format('M Y'),
                 'count' => $monthComplaints->count(),
@@ -75,43 +253,25 @@ class AnalyticsController extends Controller
             ];
         }
 
-        // ── Resolution rate by category ───────────────────────────────────
-        $resolutionByCategory = $complaints->groupBy('category')->map(function ($group) {
-            $total = $group->count();
-            $resolved = $group->where('status', 'Resolved')->count();
-            return [
-                'total' => $total,
-                'resolved' => $resolved,
-                'rate' => $total > 0 ? round(($resolved / $total) * 100, 1) : 0,
-            ];
-        })->toArray();
-
-        // ── User stats ────────────────────────────────────────────────────
         $totalUsers = User::where('role', 'user')->count();
         $newUsersThisMonth = User::where('role', 'user')
             ->whereMonth('created_at', Carbon::now()->month)
             ->whereYear('created_at', Carbon::now()->year)
             ->count();
 
-        // ── Raw rows for export (latest 100) ─────────────────────────────
-        $rows = Complaint::with('user')
-            ->orderBy('created_at', 'desc')
-            ->limit(100)
-            ->get()
-            ->map(fn($c) => [
-                'record_id' => $c->record_id,
-                'title' => $c->title,
-                'category' => $c->category,
-                'status' => $c->status,
-                'location' => $c->location,
-                'user_name' => $c->user?->name ?? '—',
-                'created_at' => $c->created_at?->format('d M Y'),
-                'updated_at' => $c->updated_at?->format('d M Y'),
-            ]);
+        $rows = $complaints->take(100)->map(fn(Complaint $c) => [
+            'record_id' => $c->record_id,
+            'title' => $c->title,
+            'category' => $this->resolveCategoryName($c),
+            'category_id' => $c->category_id,
+            'status' => $c->status,
+            'location' => $c->location,
+            'user_name' => $c->user?->name ?? '-',
+            'created_at' => $c->created_at?->format('d M Y'),
+            'updated_at' => $c->updated_at?->format('d M Y'),
+        ])->values()->toArray();
 
-        return response()->json([
-            'report_type' => $type,
-            'generated_at' => Carbon::now()->toDateTimeString(),
+        return [
             'summary' => [
                 'total' => $total,
                 'resolved' => $resolved,
@@ -127,64 +287,103 @@ class AnalyticsController extends Controller
             'monthly_breakdown' => $monthly,
             'resolution_by_category' => $resolutionByCategory,
             'rows' => $rows,
-        ]);
+        ];
     }
 
-    /**
-     * UC028: Export Analytics Report
-     *
-     * Prepares and returns report data in the requested format metadata.
-     * Actual file generation (CSV / PDF) is handled client-side;
-     * this endpoint validates the request and confirms readiness.
-     *
-     * @param  Request  $request
-     * @return JsonResponse
-     */
-    public function export(Request $request): JsonResponse
+    private function compileChatbotDataset(?Carbon $from, ?Carbon $to): array
     {
-        $validated = $request->validate([
-            'format' => ['required', 'in:csv,pdf'],
-            'type' => ['nullable', 'in:monthly,chatbot,full'],
-            'months' => ['nullable', 'integer', 'in:3,6,12'],
-            'start_date' => ['nullable', 'date'],
-            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
-        ]);
+        $convQuery = ChatConversation::query();
+        $msgQuery = ChatMessage::query();
 
-        $format = $validated['format'];
-        $type = $validated['type'] ?? 'monthly';
+        if ($from && $to) {
+            $convQuery->whereBetween('created_at', [$from, $to]);
+            $msgQuery->whereBetween('created_at', [$from, $to]);
+        }
 
-        // Re-use generate logic to get the data
-        $reportResponse = $this->generate($request);
-        $reportData = json_decode($reportResponse->getContent(), true);
+        $totalConversations = (clone $convQuery)->count();
+        $totalMessages = (clone $msgQuery)->count();
+        $userMessagesQuery = (clone $msgQuery)->whereHas('sender', fn($q) => $q->where('role', 'user'));
+        $userMessages = (clone $userMessagesQuery)->count();
+        $adminReplies = (clone $msgQuery)->whereHas('sender', fn($q) => $q->where('role', 'admin'))->count();
 
-        return response()->json([
-            'status' => 'ready',
-            'format' => $format,
-            'report_type' => $type,
-            'exported_at' => Carbon::now()->toDateTimeString(),
-            'data' => $reportData,
-        ]);
+        $dailySessions = [];
+        for ($i = 29; $i >= 0; $i--) {
+            $date = Carbon::now()->subDays($i);
+            $count = ChatConversation::whereDate('created_at', $date->toDateString())->count();
+            $dailySessions[] = [
+                'day' => $date->format('d/m'),
+                'sessions' => $count,
+            ];
+        }
+
+        $messages = $userMessagesQuery->orderBy('created_at', 'desc')->get();
+        $categoryKeywords = [
+            'Kebersihan' => ['sampah', 'sarap', 'buang', 'kotor', 'waste', 'berbau', 'bersih'],
+            'Infrastruktur' => ['jalan', 'rosak', 'longkang', 'banjir', 'lampu', 'tiang', 'parit'],
+            'Fasiliti' => ['fasiliti', 'tandas', 'taman', 'padang', 'gelanggang', 'facility'],
+            'Lesen' => ['lesen', 'license', 'renew', 'perniagaan', 'permit', 'business'],
+            'Status Aduan' => ['status', 'semak', 'check', 'progress', 'update', 'tracker'],
+            'Pertanyaan Am' => ['jumpa', 'pegawai', 'officer', 'waktu', 'hour', 'office', 'telefon', 'contact'],
+            'Salam' => ['hello', 'hi', 'helo', 'hai', 'salam', 'selamat'],
+        ];
+
+        $grouped = [];
+        foreach ($messages as $msg) {
+            $msgLower = mb_strtolower($msg->message);
+            $matched = 'Lain-lain';
+            $maxScore = 0;
+
+            foreach ($categoryKeywords as $topic => $keywords) {
+                $score = 0;
+                foreach ($keywords as $kw) {
+                    if (str_contains($msgLower, $kw)) {
+                        $score++;
+                    }
+                }
+                if ($score > $maxScore) {
+                    $maxScore = $score;
+                    $matched = $topic;
+                }
+            }
+
+            if (!isset($grouped[$matched])) {
+                $grouped[$matched] = ['topic' => $matched, 'count' => 0, 'messages' => []];
+            }
+            $grouped[$matched]['count']++;
+            if (count($grouped[$matched]['messages']) < 5 && !in_array($msg->message, $grouped[$matched]['messages'], true)) {
+                $grouped[$matched]['messages'][] = $msg->message;
+            }
+        }
+
+        uasort($grouped, fn($a, $b) => $b['count'] <=> $a['count']);
+        $commonQuestions = array_values(array_map(fn($g) => [
+            'topic' => $g['topic'],
+            'count' => $g['count'],
+            'pct' => $userMessages > 0 ? round(($g['count'] / $userMessages) * 100, 1) . '%' : '0%',
+            'messages' => $g['messages'],
+        ], $grouped));
+
+        return [
+            'total_conversations' => $totalConversations,
+            'total_messages' => $totalMessages,
+            'user_messages' => $userMessages,
+            'admin_replies' => $adminReplies,
+            'stats' => [
+                'open' => (clone $convQuery)->where('status', 'open')->count(),
+                'closed' => (clone $convQuery)->where('status', 'closed')->count(),
+                'pending' => (clone $convQuery)->where('status', 'pending')->count(),
+            ],
+            'daily_sessions' => $dailySessions,
+            'common_questions' => $commonQuestions,
+        ];
     }
 
-    /**
-     * Quick summary stats for the analytics dashboard metrics cards.
-     *
-     * @return JsonResponse
-     */
-    public function summary(): JsonResponse
+    private function resolveCategoryName(Complaint $complaint): string
     {
-        $complaints = Complaint::all();
-        $total = $complaints->count();
-        $resolved = $complaints->where('status', 'Resolved')->count();
-        $inProgress = $complaints->where('status', 'In Progress')->count();
-        $pending = $complaints->where('status', 'Pending')->count();
+        if ($complaint->relationLoaded('category') && $complaint->getRelation('category')) {
+            return $complaint->getRelation('category')->name;
+        }
 
-        return response()->json([
-            'total' => $total,
-            'resolved' => $resolved,
-            'in_progress' => $inProgress,
-            'pending' => $pending,
-            'resolution_rate' => $total > 0 ? round(($resolved / $total) * 100, 1) : 0,
-        ]);
+        return (string) ($complaint->getRawOriginal('category') ?: 'Uncategorized');
     }
 }
