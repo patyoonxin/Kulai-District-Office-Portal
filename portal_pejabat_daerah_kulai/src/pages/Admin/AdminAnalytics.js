@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import ExcelJS from "exceljs";
 import {
   BarChart,
   Bar,
@@ -7,7 +8,8 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
-import { Card, SectionHeader, Btn } from "../../components/Admin/AdminUI";
+import { Card, SectionHeader, Btn, StatusBadge } from "../../components/Admin/AdminUI";
+import jataLogo from "../../image/logo.png";
 
 const API_BASE = "http://127.0.0.1:8000/api";
 
@@ -50,27 +52,84 @@ const STANDARD_REPORTS = [
   },
 ];
 
-const AI_PRESETS = [
+const AI_PRESET_POOL = [
   {
     label: "Cleanliness · 3 Months",
     prompt: "Cleanliness complaints and hotspots for the last 3 months in PDF",
   },
   {
-    label: "Chatbot Topics & Intents",
+    label: "Infrastructure · 6 Months",
     prompt:
-      "Summarize chatbot query topics and common user requests for the last 6 months",
+      "Summarize road damage, drainage, and street lighting complaints over the last 6 months",
   },
   {
-    label: "Zone Hotspots",
+    label: "Business Licensing Review",
+    prompt:
+      "Analyze business licensing and permit complaints across Kulai for the last 6 months",
+  },
+  {
+    label: "Chatbot Topics & Intents",
+    prompt:
+      "Summarize the most common citizen inquiries asked in the chatbot over the last 6 months",
+  },
+  {
+    label: "Kulai Zone Hotspots",
     prompt:
       "Analyze complaint hotspot zones across Kulai district for the last 6 months",
   },
+  {
+    label: "Public Facilities Status",
+    prompt:
+      "Prepare a report on public facilities maintenance complaints and resolution rates for the last 6 months",
+  },
+  {
+    label: "Public Safety Overview",
+    prompt:
+      "Review public safety complaints and affected Kulai zones over the last 6 months",
+  },
+  {
+    label: "12-Month Executive Summary",
+    prompt:
+      "Prepare a comprehensive executive report covering complaint metrics, Kulai hotspot zones, and chatbot topics for the last 12 months",
+  },
+  {
+    label: "Senai & Kulai Town Focus",
+    prompt:
+      "Compare complaint volume and dominant categories across top hotspot zones for the last 3 months",
+  },
 ];
 
+function pickRandomPresets(pool, count = 3) {
+  const copy = [...pool];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy.slice(0, count);
+}
+
 const DENSITY_CARD_STYLES = {
-  High: { bg: "#fef2f2", border: "#fca5a5", labelColor: "#dc2626" },
-  Medium: { bg: "#fffbeb", border: "#fcd34d", labelColor: "#b45309" },
-  Low: { bg: "#f8fafc", border: "#e2e8f0", labelColor: "#15803d" },
+  High: {
+    bg: "#fff5f5",
+    border: "#fecaca",
+    labelColor: "#b91c1c",
+    badgeBg: "#fee2e2",
+    barColor: "#dc2626",
+  },
+  Medium: {
+    bg: "#fffbeb",
+    border: "#fde68a",
+    labelColor: "#b45309",
+    badgeBg: "#fef3c7",
+    barColor: "#d97706",
+  },
+  Low: {
+    bg: "#f8fafc",
+    border: "#e2e8f0",
+    labelColor: "#15803d",
+    badgeBg: "#dcfce7",
+    barColor: "#16a34a",
+  },
 };
 
 const TYPE_STYLES = {
@@ -165,14 +224,472 @@ function computeHotspotsFromRows(rows) {
   });
 }
 
-function buildCSV(rows, columns) {
-  const header = columns.map((c) => `"${c.label}"`).join(",");
-  const body = rows.map((row) =>
-    columns
-      .map((c) => `"${String(row[c.key] ?? "").replace(/"/g, '""')}"`)
-      .join(","),
-  );
-  return [header, ...body].join("\n");
+async function loadJataLogoBase64() {
+  try {
+    const res = await fetch(jataLogo);
+    const blob = await res.blob();
+    return await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function generateOfficialXlsxBuffer(meta, payload, periodLabel) {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = "Kulai District Office Portal";
+  workbook.created = new Date();
+
+  const logoDataUrl = await loadJataLogoBase64();
+  const logoImageId = logoDataUrl
+    ? workbook.addImage({ base64: logoDataUrl, extension: "png" })
+    : null;
+
+  const now = new Date();
+  const dateStamp = now.toISOString().slice(0, 10);
+  const formattedDate = now.toLocaleString("en-MY", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const refNo = `PDK/XLS/${now.getFullYear()}/${dateStamp.replace(/-/g, "").slice(4)}`;
+
+  const NAVY = "FF12356B";
+  const GOLD = "FFC49A2C";
+  const SLATE_BG = "FFF8FAFC";
+  const BORDER_GRAY = { style: "thin", color: { argb: "FFCBD5E1" } };
+  const CELL_BORDER = {
+    top: BORDER_GRAY,
+    left: BORDER_GRAY,
+    bottom: BORDER_GRAY,
+    right: BORDER_GRAY,
+  };
+
+  const addCenteredGovHeader = (sheet, colCount, colWidths) => {
+    sheet.views = [{ state: "frozen", ySplit: 10, showGridLines: true }];
+    sheet.columns = colWidths.map((w) => ({ width: w }));
+
+    // Reserve centered rows 1-4 for Jata Negeri Johor crest
+    for (let r = 1; r <= 4; r++) {
+      sheet.getRow(r).height = 18;
+    }
+
+    if (logoImageId !== null) {
+      const colPx = colWidths.map((w) => w * 7.5 + 5);
+      const totalPx = colPx.reduce((a, b) => a + b, 0);
+      const imgWidth = 84;
+      const targetLeftPx = Math.max(0, (totalPx - imgWidth) / 2);
+      let accPx = 0;
+      let centerCol = 0;
+      for (let i = 0; i < colPx.length; i++) {
+        if (accPx + colPx[i] > targetLeftPx) {
+          centerCol = i + (targetLeftPx - accPx) / colPx[i];
+          break;
+        }
+        accPx += colPx[i];
+      }
+      sheet.addImage(logoImageId, {
+        tl: { col: centerCol, row: 0.2 },
+        ext: { width: imgWidth, height: 64 },
+        editAs: "absolute",
+      });
+    }
+
+    const lastColLetter = sheet.getColumn(colCount).letter;
+    const mergeCenter = (rowNum, text, font, height = 18, fill = null) => {
+      sheet.mergeCells(`A${rowNum}:${lastColLetter}${rowNum}`);
+      const cell = sheet.getCell(`A${rowNum}`);
+      cell.value = text;
+      cell.font = font;
+      cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      if (fill) cell.fill = fill;
+      sheet.getRow(rowNum).height = height;
+    };
+
+    mergeCenter(
+      5,
+      "STATE GOVERNMENT OF JOHOR DARUL TA'ZIM",
+      { name: "Calibri", size: 10, bold: true, color: { argb: NAVY } },
+      18,
+    );
+    mergeCenter(
+      6,
+      "KULAI DISTRICT OFFICE (PEJABAT DAERAH KULAI)",
+      { name: "Calibri", size: 15, bold: true, color: { argb: "FF0F172A" } },
+      24,
+    );
+    mergeCenter(
+      7,
+      "Level 1, Bangunan Sultan Ismail, 81000 Kulai, Johor Darul Ta'zim",
+      { name: "Calibri", size: 9, color: { argb: "FF475569" } },
+      16,
+    );
+    mergeCenter(
+      8,
+      "Official Public Complaint Management & District Analytics Portal  |  OFFICIAL / INTERNAL",
+      { name: "Calibri", size: 9, italic: true, color: { argb: "FF991B1B" } },
+      16,
+    );
+
+    // Navy + Gold double divider (matching PDF)
+    sheet.mergeCells(`A9:${lastColLetter}9`);
+    sheet.getCell("A9").fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: NAVY },
+    };
+    sheet.getRow(9).height = 4;
+
+    sheet.mergeCells(`A10:${lastColLetter}10`);
+    sheet.getCell("A10").fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: GOLD },
+    };
+    sheet.getRow(10).height = 2.5;
+
+    sheet.getRow(11).height = 10;
+    return 12;
+  };
+
+  const addSectionTitle = (sheet, rowNum, colCount, text) => {
+    const lastColLetter = sheet.getColumn(colCount).letter;
+    sheet.mergeCells(`A${rowNum}:${lastColLetter}${rowNum}`);
+    const cell = sheet.getCell(`A${rowNum}`);
+    cell.value = text;
+    cell.font = { name: "Calibri", size: 11, bold: true, color: { argb: NAVY } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE2E8F0" } };
+    cell.alignment = { horizontal: "left", vertical: "middle", indent: 1 };
+    cell.border = { bottom: { style: "medium", color: { argb: NAVY } } };
+    sheet.getRow(rowNum).height = 22;
+    return rowNum + 1;
+  };
+
+  const addTableHeader = (sheet, rowNum, headers, centerIndices = []) => {
+    const row = sheet.getRow(rowNum);
+    row.height = 22;
+    headers.forEach((h, i) => {
+      const cell = row.getCell(i + 1);
+      cell.value = h;
+      cell.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: NAVY } };
+      cell.alignment = {
+        horizontal: centerIndices.includes(i) ? "center" : "left",
+        vertical: "middle",
+        wrapText: true,
+      };
+      cell.border = CELL_BORDER;
+    });
+    return rowNum + 1;
+  };
+
+  const styleBadgeCell = (cell, level) => {
+    const styles = {
+      High: { bg: "FFFEE2E2", fg: "FF991B1B" },
+      Medium: { bg: "FFFEF3C7", fg: "FF92400E" },
+      Low: { bg: "FFDCFCE7", fg: "FF166534" },
+      Resolved: { bg: "FFDCFCE7", fg: "FF166534" },
+      Pending: { bg: "FFFEF3C7", fg: "FF92400E" },
+      "In Progress": { bg: "FFDBEAFE", fg: "FF1E40AF" },
+      Rejected: { bg: "FFFEE2E2", fg: "FF991B1B" },
+    };
+    const s = styles[level] || { bg: "FFF1F5F9", fg: "FF334155" };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: s.bg } };
+    cell.font = { name: "Calibri", size: 10, bold: true, color: { argb: s.fg } };
+    cell.alignment = { horizontal: "center", vertical: "middle" };
+  };
+
+  // ── SHEET 1: EXECUTIVE SUMMARY ────────────────────────────────────────────
+  const s1 = workbook.addWorksheet("Executive Summary");
+  let r = addCenteredGovHeader(s1, 4, [28, 22, 22, 24]);
+
+  // Report Title Block (matches PDF)
+  s1.mergeCells(`A${r}:D${r}`);
+  const titleCell = s1.getCell(`A${r}`);
+  titleCell.value = meta.title.toUpperCase();
+  titleCell.font = { name: "Calibri", size: 12, bold: true, color: { argb: "FF0F172A" } };
+  titleCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: SLATE_BG } };
+  titleCell.alignment = { horizontal: "center", vertical: "middle" };
+  titleCell.border = CELL_BORDER;
+  s1.getRow(r).height = 24;
+  r++;
+
+  const metaPairs = [
+    ["Reference No.", refNo, "Generated On", formattedDate],
+    ["Report Scope", periodLabel, "Classification", "OFFICIAL / INTERNAL"],
+  ];
+  metaPairs.forEach((vals) => {
+    const row = s1.getRow(r);
+    row.height = 20;
+    vals.forEach((v, idx) => {
+      const c = row.getCell(idx + 1);
+      c.value = v;
+      const isLabel = idx === 0 || idx === 2;
+      c.font = {
+        name: "Calibri",
+        size: 10,
+        bold: isLabel,
+        color: { argb: isLabel ? NAVY : "FF0F172A" },
+      };
+      c.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: isLabel ? "FFF1F5F9" : "FFFFFFFF" },
+      };
+      c.alignment = { horizontal: "left", vertical: "middle" };
+      c.border = CELL_BORDER;
+    });
+    r++;
+  });
+  r++;
+
+  let secNum = 1;
+  if (payload.summary) {
+    r = addSectionTitle(
+      s1,
+      r,
+      4,
+      `${secNum++}.0 COMPLAINT KEY PERFORMANCE INDICATORS`,
+    );
+    r = addTableHeader(s1, r, ["Indicator", "Recorded Value", "Status / Notes", "Scope"], [1]);
+    const kpiRows = [
+      ["Total Complaints", payload.summary.total ?? 0, "All matched records", periodLabel],
+      ["Resolved Complaints", payload.summary.resolved ?? 0, "Completed by district units", periodLabel],
+      ["In Progress", payload.summary.in_progress ?? 0, "Currently under field action", periodLabel],
+      ["Pending Review", payload.summary.pending ?? 0, "Awaiting officer assignment", periodLabel],
+      ["Rejected", payload.summary.rejected ?? 0, "Outside district jurisdiction", periodLabel],
+      ["Overall Resolution Rate", (Number(payload.summary.resolution_rate) || 0) / 100, "Resolved / Total Complaints", periodLabel],
+    ];
+    kpiRows.forEach((vals, idx) => {
+      const row = s1.getRow(r);
+      row.height = 20;
+      vals.forEach((v, ci) => {
+        const c = row.getCell(ci + 1);
+        c.value = v;
+        if (idx === 5 && ci === 1) c.numFmt = "0.0%";
+        c.font = { name: "Calibri", size: 10, bold: ci === 1 };
+        c.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: idx % 2 === 0 ? "FFFFFFFF" : SLATE_BG },
+        };
+        c.alignment = { horizontal: ci === 1 ? "center" : "left", vertical: "middle" };
+        c.border = CELL_BORDER;
+      });
+      r++;
+    });
+    r++;
+  }
+
+  if (payload.resolution_by_category) {
+    const entries = Object.entries(payload.resolution_by_category);
+    if (entries.length > 0) {
+      r = addSectionTitle(
+        s1,
+        r,
+        4,
+        `${secNum++}.0 RESOLUTION PERFORMANCE BY OFFICIAL CATEGORY`,
+      );
+      r = addTableHeader(
+        s1,
+        r,
+        ["Official Category", "Total Complaints", "Resolved", "Resolution Rate"],
+        [1, 2, 3],
+      );
+      entries.forEach(([cat, stats], idx) => {
+        const row = s1.getRow(r);
+        row.height = 20;
+        const bg = idx % 2 === 0 ? "FFFFFFFF" : SLATE_BG;
+        const vals = [cat, stats.total ?? 0, stats.resolved ?? 0, (Number(stats.rate) || 0) / 100];
+        vals.forEach((v, ci) => {
+          const c = row.getCell(ci + 1);
+          c.value = v;
+          if (ci === 3) c.numFmt = "0.0%";
+          c.font = { name: "Calibri", size: 10, bold: ci === 0 || ci === 3 };
+          c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: bg } };
+          c.alignment = { horizontal: ci === 0 ? "left" : "center", vertical: "middle" };
+          c.border = CELL_BORDER;
+        });
+        const rateLevel =
+          (stats.rate ?? 0) >= 70 ? "Low" : (stats.rate ?? 0) >= 50 ? "Medium" : "High";
+        styleBadgeCell(row.getCell(4), rateLevel);
+        r++;
+      });
+      r++;
+    }
+  }
+
+  if (payload.chatbot && !payload.summary) {
+    r = addSectionTitle(s1, r, 4, `${secNum++}.0 CHATBOT INTERACTION SUMMARY`);
+    r = addTableHeader(s1, r, ["Chatbot Indicator", "Recorded Value", "Description", "Scope"], [1]);
+    const cbRows = [
+      ["Total Conversations", payload.chatbot.total_conversations ?? 0, "Total citizen chat sessions", periodLabel],
+      ["Total Messages", payload.chatbot.total_messages ?? 0, "Combined user & admin messages", periodLabel],
+      ["Citizen Queries", payload.chatbot.user_messages ?? 0, "Inbound citizen inquiries", periodLabel],
+      ["Open Sessions", payload.chatbot.stats?.open ?? 0, "Currently active conversations", periodLabel],
+      ["Closed Sessions", payload.chatbot.stats?.closed ?? 0, "Completed conversations", periodLabel],
+      ["Pending Sessions", payload.chatbot.stats?.pending ?? 0, "Awaiting officer response", periodLabel],
+    ];
+    cbRows.forEach((vals, idx) => {
+      const row = s1.getRow(r);
+      row.height = 20;
+      vals.forEach((v, ci) => {
+        const c = row.getCell(ci + 1);
+        c.value = v;
+        c.font = { name: "Calibri", size: 10, bold: ci === 1 };
+        c.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: idx % 2 === 0 ? "FFFFFFFF" : SLATE_BG },
+        };
+        c.alignment = { horizontal: ci === 1 ? "center" : "left", vertical: "middle" };
+        c.border = CELL_BORDER;
+      });
+      r++;
+    });
+    r++;
+  }
+
+  // Official Sign-Off Block on Sheet 1 (matches PDF)
+  r++;
+  s1.mergeCells(`A${r}:B${r}`);
+  s1.mergeCells(`C${r}:D${r}`);
+  s1.getCell(`A${r}`).value = "Prepared By:";
+  s1.getCell(`A${r}`).font = { name: "Calibri", size: 10, bold: true, color: { argb: NAVY } };
+  s1.getCell(`C${r}`).value = "Verified & Endorsed By:";
+  s1.getCell(`C${r}`).font = { name: "Calibri", size: 10, bold: true, color: { argb: NAVY } };
+  r += 3;
+  s1.mergeCells(`A${r}:B${r}`);
+  s1.mergeCells(`C${r}:D${r}`);
+  s1.getCell(`A${r}`).value = "Portal Administrator · Complaint Management & Analytics Unit";
+  s1.getCell(`A${r}`).font = { name: "Calibri", size: 9, italic: true, color: { argb: "FF475569" } };
+  s1.getCell(`C${r}`).value = "District Officer of Kulai · State Government of Johor Darul Ta'zim";
+  s1.getCell(`C${r}`).font = { name: "Calibri", size: 9, italic: true, color: { argb: "FF475569" } };
+
+  // ── SHEET 2: KULAI HOTSPOTS ───────────────────────────────────────────────
+  if (Array.isArray(payload.hotspots) && payload.hotspots.length > 0) {
+    const s2 = workbook.addWorksheet("Kulai Hotspots");
+    let r2 = addCenteredGovHeader(s2, 7, [10, 18, 14, 13, 22, 15, 16]);
+    r2 = addSectionTitle(s2, r2, 7, "KULAI DISTRICT HOTSPOT ANALYSIS BY ZONE");
+    r2 = addTableHeader(
+      s2,
+      r2,
+      ["Rank", "Kulai Zone", "Complaints", "Share (%)", "Dominant Category", "Density Level", "Resolution Rate"],
+      [0, 2, 3, 5, 6],
+    );
+    payload.hotspots.forEach((z, idx) => {
+      const row = s2.getRow(r2);
+      row.height = 21;
+      const bg = idx % 2 === 0 ? "FFFFFFFF" : SLATE_BG;
+      const vals = [
+        `#${z.rank}`,
+        z.zone,
+        z.count,
+        (Number(z.share_pct) || 0) / 100,
+        z.dominant_category,
+        z.density,
+        (Number(z.resolution_rate) || 0) / 100,
+      ];
+      vals.forEach((v, ci) => {
+        const c = row.getCell(ci + 1);
+        c.value = v;
+        if (ci === 3 || ci === 6) c.numFmt = "0.0%";
+        c.font = { name: "Calibri", size: 10, bold: ci === 0 || ci === 1 };
+        c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: bg } };
+        c.alignment = {
+          horizontal: [0, 2, 3, 5, 6].includes(ci) ? "center" : "left",
+          vertical: "middle",
+        };
+        c.border = CELL_BORDER;
+      });
+      styleBadgeCell(row.getCell(6), z.density);
+      r2++;
+    });
+  }
+
+  // ── SHEET 3: COMPLAINT RECORDS ────────────────────────────────────────────
+  if (Array.isArray(payload.rows) && payload.rows.length > 0) {
+    const s3 = workbook.addWorksheet("Complaint Records");
+    let r3 = addCenteredGovHeader(s3, 6, [18, 38, 20, 16, 15, 16]);
+    r3 = addSectionTitle(s3, r3, 6, "APPENDIX: DETAILED COMPLAINT RECORDS");
+    r3 = addTableHeader(
+      s3,
+      r3,
+      ["Record ID", "Complaint Title", "Official Category", "Kulai Zone", "Status", "Date Submitted"],
+      [4, 5],
+    );
+    payload.rows.forEach((rec, idx) => {
+      const row = s3.getRow(r3);
+      row.height = 22;
+      const bg = idx % 2 === 0 ? "FFFFFFFF" : SLATE_BG;
+      const vals = [
+        rec.record_id || "-",
+        rec.title || "-",
+        rec.category || "-",
+        rec.zone || rec.location || "-",
+        rec.status || "-",
+        rec.created_at || "-",
+      ];
+      vals.forEach((v, ci) => {
+        const c = row.getCell(ci + 1);
+        c.value = v;
+        c.font = { name: "Calibri", size: 10 };
+        c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: bg } };
+        c.alignment = {
+          horizontal: ci >= 4 ? "center" : "left",
+          vertical: "middle",
+          wrapText: true,
+        };
+        c.border = CELL_BORDER;
+      });
+      styleBadgeCell(row.getCell(5), rec.status);
+      r3++;
+    });
+  }
+
+  // ── SHEET 4: CHATBOT ANALYTICS ────────────────────────────────────────────
+  if (payload.chatbot) {
+    const s4 = workbook.addWorksheet("Chatbot Analytics");
+    let r4 = addCenteredGovHeader(s4, 4, [24, 14, 14, 48]);
+    r4 = addSectionTitle(s4, r4, 4, "PERSISTED AI CHATBOT QUERY TOPICS");
+    r4 = addTableHeader(
+      s4,
+      r4,
+      ["Persisted AI Topic", "Queries", "Share", "Sample Citizen Inquiries"],
+      [1, 2],
+    );
+    (payload.chatbot.common_questions || []).forEach((t, idx) => {
+      const row = s4.getRow(r4);
+      row.height = 24;
+      const bg = idx % 2 === 0 ? "FFFFFFFF" : SLATE_BG;
+      const vals = [
+        t.topic || "-",
+        t.count ?? 0,
+        t.pct || "0%",
+        (t.messages || []).slice(0, 2).join(" | ") || "-",
+      ];
+      vals.forEach((v, ci) => {
+        const c = row.getCell(ci + 1);
+        c.value = v;
+        c.font = { name: "Calibri", size: 10, bold: ci === 0 };
+        c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: bg } };
+        c.alignment = {
+          horizontal: ci === 1 || ci === 2 ? "center" : "left",
+          vertical: "middle",
+          wrapText: true,
+        };
+        c.border = CELL_BORDER;
+      });
+      r4++;
+    });
+  }
+
+  return await workbook.xlsx.writeBuffer();
 }
 
 function triggerDownloadBlob(blob, filename) {
@@ -184,29 +701,6 @@ function triggerDownloadBlob(blob, filename) {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
-}
-
-function openPrintablePdfWindow(title, bodyHtml) {
-  const win = window.open("", "_blank");
-  if (!win) return;
-  const generatedAt = new Date().toLocaleString("ms-MY");
-  win.document.write(`<!DOCTYPE html><html><head><title>${title}</title>
-    <style>
-      body { font-family: Arial, sans-serif; font-size: 12px; color: #111827; padding: 24px; }
-      h2 { color: #1a4fa0; border-bottom: 2px solid #1a4fa0; padding-bottom: 8px; margin-bottom: 6px; }
-      p.meta { font-size: 11px; color: #4b5563; margin-top: 0; margin-bottom: 16px; }
-      table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 11px; }
-      th { background: #1a4fa0; color: #fff; text-align: left; padding: 7px 9px; }
-      td { padding: 6px 9px; border-bottom: 1px solid #e5e7eb; }
-      tr:nth-child(even) td { background: #f8fafc; }
-    </style></head><body>
-    <h2>${title}</h2>
-    <p class="meta">Generated: ${generatedAt} | Portal Rasmi Pejabat Daerah Kulai</p>
-    ${bodyHtml}
-    </body></html>`);
-  win.document.close();
-  win.focus();
-  setTimeout(() => win.print(), 350);
 }
 
 function QueryTypeBadge({ type }) {
@@ -229,7 +723,7 @@ function QueryTypeBadge({ type }) {
   );
 }
 
-function Modal({ open, onClose, title, subtitle, children }) {
+function Modal({ open, onClose, title, subtitle, tag, footer, children }) {
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e) => {
@@ -250,7 +744,9 @@ function Modal({ open, onClose, title, subtitle, children }) {
         position: "fixed",
         inset: 0,
         zIndex: 1000,
-        background: "rgba(15, 23, 42, 0.45)",
+        background: "rgba(15, 23, 42, 0.52)",
+        backdropFilter: "blur(4px)",
+        WebkitBackdropFilter: "blur(4px)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -261,41 +757,76 @@ function Modal({ open, onClose, title, subtitle, children }) {
       <div
         style={{
           background: "#ffffff",
-          borderRadius: 12,
-          padding: 24,
-          maxWidth: 720,
+          borderRadius: 16,
+          maxWidth: 800,
           width: "100%",
           maxHeight: "88vh",
-          overflowY: "auto",
-          border: "1px solid #e5e7eb",
-          boxShadow: "0 12px 32px rgba(15, 23, 42, 0.18)",
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
+          border: "1px solid #e2e8f0",
+          boxShadow: "0 24px 60px rgba(15, 23, 42, 0.24)",
         }}
         onClick={(e) => e.stopPropagation()}
       >
+        {/* Official Navy + Gold top accent bar */}
+        <div style={{ height: 4, background: "#12356b", flexShrink: 0 }} />
+        <div style={{ height: 2, background: "#c49a2c", flexShrink: 0 }} />
+
+        {/* Sticky Modal Header */}
         <div
           style={{
             display: "flex",
             justifyContent: "space-between",
             alignItems: "flex-start",
-            gap: 12,
-            marginBottom: 16,
-            paddingBottom: 12,
-            borderBottom: "1px solid #e5e7eb",
+            gap: 16,
+            padding: "18px 24px 16px",
+            borderBottom: "1px solid #e2e8f0",
+            background: "#ffffff",
+            flexShrink: 0,
           }}
         >
-          <div>
+          <div style={{ minWidth: 0 }}>
+            {tag && (
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  padding: "2px 8px",
+                  borderRadius: 999,
+                  fontSize: 10,
+                  fontWeight: 700,
+                  letterSpacing: "0.05em",
+                  textTransform: "uppercase",
+                  background: "#eff6ff",
+                  color: "#1e40af",
+                  border: "1px solid #bfdbfe",
+                  marginBottom: 6,
+                }}
+              >
+                {tag}
+              </span>
+            )}
             <h2
               style={{
                 margin: 0,
-                fontSize: 17,
+                fontSize: 19,
                 fontWeight: 700,
-                color: "#111827",
+                color: "#0f172a",
+                letterSpacing: "-0.01em",
               }}
             >
               {title}
             </h2>
             {subtitle && (
-              <p style={{ margin: "4px 0 0", fontSize: 12, color: "#4b5563" }}>
+              <p
+                style={{
+                  margin: "4px 0 0",
+                  fontSize: 13,
+                  color: "#475569",
+                  lineHeight: 1.45,
+                }}
+              >
                 {subtitle}
               </p>
             )}
@@ -305,22 +836,72 @@ function Modal({ open, onClose, title, subtitle, children }) {
             onClick={onClose}
             aria-label="Close modal"
             style={{
-              minWidth: 44,
-              minHeight: 36,
-              padding: "6px 12px",
-              borderRadius: 6,
-              border: "1px solid #d1d5db",
-              background: "#f9fafb",
-              color: "#374151",
+              width: 36,
+              height: 36,
+              borderRadius: 8,
+              border: "1px solid #e2e8f0",
+              background: "#f8fafc",
+              color: "#475569",
               cursor: "pointer",
-              fontSize: 12,
-              fontWeight: 600,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+              transition: "background 0.15s, color 0.15s, border-color 0.15s",
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = "#f1f5f9";
+              e.currentTarget.style.color = "#0f172a";
+              e.currentTarget.style.borderColor = "#cbd5e1";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "#f8fafc";
+              e.currentTarget.style.color = "#475569";
+              e.currentTarget.style.borderColor = "#e2e8f0";
             }}
           >
-            Close
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M4 4l8 8M12 4l-8 8"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+              />
+            </svg>
           </button>
         </div>
-        {children}
+
+        {/* Scrollable Modal Body */}
+        <div
+          style={{
+            padding: "20px 24px",
+            overflowY: "auto",
+            flex: 1,
+            background: "#ffffff",
+          }}
+        >
+          {children}
+        </div>
+
+        {/* Sticky Modal Footer */}
+        {footer && (
+          <div
+            style={{
+              padding: "14px 24px",
+              borderTop: "1px solid #e2e8f0",
+              background: "#f8fafc",
+              flexShrink: 0,
+            }}
+          >
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -353,13 +934,20 @@ function AdminAnalytics() {
   const [catTopicFilter, setCatTopicFilter] = useState("");
   const [catTypeFilter, setCatTypeFilter] = useState("");
 
-  // ── Tab 3: Standard Reports & AI Assistant workspace ──────────────────────
+  // ── Tab 3: Standard Reports & Agentic AI Report Assistant ─────────────────
   const [previewMeta, setPreviewMeta] = useState(null);
   const [previewPayload, setPreviewPayload] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [reportError, setReportError] = useState("");
   const [aiPrompt, setAiPrompt] = useState("");
-  const [aiNotice, setAiNotice] = useState("");
+  const [aiSuggestions, setAiSuggestions] = useState(() =>
+    pickRandomPresets(AI_PRESET_POOL, 3),
+  );
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiPdfLoading, setAiPdfLoading] = useState(false);
+  const [aiError, setAiError] = useState("");
+  const [aiReport, setAiReport] = useState(null);
 
   const buildFilterQuery = useCallback(
     (type = "monthly", { includeZone = true } = {}) => {
@@ -527,62 +1115,125 @@ function AdminAnalytics() {
     }
   };
 
-  const exportReportCsv = (meta, payload) => {
+  const exportReportExcel = async (meta, payload) => {
     if (!payload) return;
-    const dateStamp = new Date().toISOString().slice(0, 10);
-    const filename = `${meta.title.replace(/\s+/g, "_")}_${dateStamp}.csv`;
-
-    const compCols = [
-      { key: "record_id", label: "Record ID" },
-      { key: "title", label: "Title" },
-      { key: "category", label: "Category" },
-      { key: "location", label: "Location" },
-      { key: "status", label: "Status" },
-      { key: "created_at", label: "Date" },
-    ];
-    const chatCols = [
-      { key: "topic", label: "Topic" },
-      { key: "count", label: "Queries" },
-      { key: "pct", label: "Share" },
-    ];
-
-    let csv = "";
-    if (meta.id === "monthly") {
-      csv = buildCSV(payload.rows || [], compCols);
-    } else if (meta.id === "chatbot") {
-      csv = buildCSV(payload.chatbot?.common_questions || [], chatCols);
-    } else {
-      csv = `Monthly Summary (Complaints)\n${buildCSV(payload.rows || [], compCols)}\n\nChatbot Analytics\n${buildCSV(payload.chatbot?.common_questions || [], chatCols)}`;
+    try {
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      const filename = `PDK_${meta.title.replace(/\s+/g, "_")}_${dateStamp}.xlsx`;
+      const buffer = await generateOfficialXlsxBuffer(
+        meta,
+        payload,
+        periodLabel,
+      );
+      triggerDownloadBlob(
+        new Blob([buffer], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }),
+        filename,
+      );
+    } catch (err) {
+      setReportError("Excel export failed. Please try again.");
     }
-
-    triggerDownloadBlob(
-      new Blob([csv], { type: "text/csv;charset=utf-8;" }),
-      filename,
-    );
   };
 
-  const exportReportPdf = (meta, payload) => {
-    if (!payload) return;
-    let html = "";
-    if (payload.rows) {
-      const rowsHtml = payload.rows
-        .map(
-          (r) =>
-            `<tr><td>${r.record_id || "-"}</td><td>${r.title || "-"}</td><td>${r.category || "-"}</td><td>${r.location || "-"}</td><td>${r.status || "-"}</td><td>${r.created_at || "-"}</td></tr>`,
-        )
-        .join("");
-      html += `<h3>Complaints</h3><table><thead><tr><th>Record ID</th><th>Title</th><th>Category</th><th>Location</th><th>Status</th><th>Date</th></tr></thead><tbody>${rowsHtml || '<tr><td colspan="6">No records</td></tr>'}</tbody></table>`;
+  const exportReportPdf = async (meta) => {
+    setExportingPdf(true);
+    setReportError("");
+    try {
+      const body = {
+        format: "pdf",
+        type: meta.id,
+        download: true,
+      };
+      if (startDate || endDate) {
+        if (startDate) body.start_date = startDate;
+        if (endDate) body.end_date = endDate;
+      } else if (monthRange) {
+        body.months = monthRange;
+      }
+      if (selectedCategoryId) body.category_id = Number(selectedCategoryId);
+      if (selectedZone) body.zone = selectedZone;
+
+      const res = await fetch(`${API_BASE}/admin/analytics/export`, {
+        method: "POST",
+        headers: getAuthHeaders({
+          "Content-Type": "application/json",
+          Accept: "application/pdf",
+        }),
+        body: JSON.stringify(body),
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.message || "PDF export failed. Please try again.");
+      }
+
+      const blob = await res.blob();
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      triggerDownloadBlob(
+        blob,
+        `${meta.title.replace(/\s+/g, "_")}_${dateStamp}.pdf`,
+      );
+    } catch (err) {
+      setReportError(err.message || "PDF export failed. Please try again.");
+    } finally {
+      setExportingPdf(false);
     }
-    if (payload.chatbot) {
-      const topicsHtml = (payload.chatbot.common_questions || [])
-        .map(
-          (t) =>
-            `<tr><td>${t.topic || "-"}</td><td>${t.count ?? 0}</td><td>${t.pct || "0%"}</td></tr>`,
-        )
-        .join("");
-      html += `<h3>Chatbot Topics</h3><table><thead><tr><th>Topic</th><th>Queries</th><th>Share</th></tr></thead><tbody>${topicsHtml || '<tr><td colspan="3">No chatbot topics</td></tr>'}</tbody></table>`;
+  };
+
+  const handleRunAiReport = async (promptOverride) => {
+    const queryText = (promptOverride ?? aiPrompt).trim();
+    if (!queryText) return;
+    if (promptOverride) setAiPrompt(promptOverride);
+
+    setAiLoading(true);
+    setAiError("");
+    try {
+      const res = await fetch(`${API_BASE}/admin/analytics/ai-report`, {
+        method: "POST",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ prompt: queryText }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.message || "Failed to generate AI report.");
+      }
+      setAiReport(json);
+    } catch (err) {
+      setAiError(err.message || "Failed to generate AI report. Please try again.");
+    } finally {
+      setAiLoading(false);
     }
-    openPrintablePdfWindow(meta.title, html);
+  };
+
+  const handleDownloadAiPdf = async () => {
+    if (!aiReport) return;
+    setAiPdfLoading(true);
+    setAiError("");
+    try {
+      const res = await fetch(`${API_BASE}/admin/analytics/ai-report/pdf`, {
+        method: "POST",
+        headers: getAuthHeaders({
+          "Content-Type": "application/json",
+          Accept: "application/pdf",
+        }),
+        body: JSON.stringify({
+          prompt: aiReport.prompt,
+          report: aiReport,
+        }),
+      });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.message || "Failed to download PDF report.");
+      }
+      const blob = await res.blob();
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      triggerDownloadBlob(blob, `PDK_AI_Report_${dateStamp}.pdf`);
+    } catch (err) {
+      setAiError(err.message || "Failed to download PDF report.");
+    } finally {
+      setAiPdfLoading(false);
+    }
   };
 
   const resetFilters = () => {
@@ -668,18 +1319,19 @@ function AdminAnalytics() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      {/* 3-Tab Navigation Header (Figma Pages 1, 2, 3) */}
+      {/* 3-Tab Navigation Header */}
       <div
         role="tablist"
         aria-label="Analytics sections"
         style={{
           display: "flex",
           flexWrap: "wrap",
-          gap: 4,
-          borderBottom: "1px solid #d1d5db",
+          gap: 6,
           background: "#ffffff",
-          padding: "8px 12px 0",
-          borderRadius: "10px 10px 0 0",
+          padding: "8px 10px",
+          borderRadius: 12,
+          border: "1px solid #e2e8f0",
+          boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
         }}
       >
         {[
@@ -696,19 +1348,19 @@ function AdminAnalytics() {
               aria-selected={isActive}
               onClick={() => setActiveTab(tab.key)}
               style={{
-                minHeight: 44,
-                padding: "10px 18px",
+                minHeight: 40,
+                padding: "8px 18px",
                 fontSize: 13,
-                fontWeight: isActive ? 700 : 500,
-                color: isActive ? "#1a4fa0" : "#4b5563",
-                background: "transparent",
+                fontWeight: isActive ? 700 : 600,
+                color: isActive ? "#ffffff" : "#475569",
+                background: isActive ? "#12356b" : "transparent",
                 border: "none",
-                borderBottom: isActive
-                  ? "3px solid #1a4fa0"
-                  : "3px solid transparent",
-                marginBottom: -1,
+                borderRadius: 8,
                 cursor: "pointer",
-                transition: "color 0.15s",
+                transition: "background 0.15s, color 0.15s",
+                boxShadow: isActive
+                  ? "0 2px 6px rgba(18, 53, 107, 0.22)"
+                  : "none",
               }}
             >
               {tab.label}
@@ -718,7 +1370,7 @@ function AdminAnalytics() {
       </div>
 
       {/* =================================================================== */}
-      {/* TAB 1: OVERVIEW & HOTSPOTS (Figma 8:2)                              */}
+      {/* TAB 1: OVERVIEW & HOTSPOTS                                          */}
       {/* =================================================================== */}
       {activeTab === "overview" && (
         <div role="tabpanel" aria-label="Overview and Hotspots">
@@ -726,8 +1378,10 @@ function AdminAnalytics() {
           <Card
             style={{
               marginBottom: 16,
-              padding: "14px 18px",
-              borderRadius: 10,
+              padding: "16px 20px",
+              borderRadius: 12,
+              border: "1px solid #e2e8f0",
+              boxShadow: "0 1px 3px rgba(15, 23, 42, 0.04)",
             }}
           >
             <div
@@ -735,191 +1389,231 @@ function AdminAnalytics() {
                 display: "flex",
                 flexWrap: "wrap",
                 alignItems: "flex-end",
-                gap: 12,
+                justifyContent: "space-between",
+                gap: 14,
               }}
             >
-              <div>
-                <div
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 600,
-                    color: "#374151",
-                    marginBottom: 6,
-                  }}
-                >
-                  Timeframe
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "flex-end",
+                  gap: 12,
+                }}
+              >
+                <div>
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: "#475569",
+                      textTransform: "uppercase",
+                      letterSpacing: "0.04em",
+                      marginBottom: 6,
+                    }}
+                  >
+                    Timeframe
+                  </div>
+                  <div
+                    style={{
+                      display: "inline-flex",
+                      background: "#f1f5f9",
+                      padding: 3,
+                      borderRadius: 8,
+                      border: "1px solid #e2e8f0",
+                      gap: 2,
+                    }}
+                  >
+                    {[3, 6, 12].map((m) => {
+                      const selected = !startDate && !endDate && monthRange === m;
+                      return (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => {
+                            setStartDate("");
+                            setEndDate("");
+                            setMonthRange(monthRange === m ? null : m);
+                          }}
+                          style={{
+                            minHeight: 32,
+                            padding: "5px 12px",
+                            fontSize: 12,
+                            fontWeight: 600,
+                            borderRadius: 6,
+                            cursor: "pointer",
+                            border: "none",
+                            background: selected ? "#12356b" : "transparent",
+                            color: selected ? "#ffffff" : "#334155",
+                            transition: "background 0.15s, color 0.15s",
+                          }}
+                        >
+                          {m} Months
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div style={{ display: "flex", gap: 6 }}>
-                  {[3, 6, 12].map((m) => {
-                    const selected = !startDate && !endDate && monthRange === m;
-                    return (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => {
-                          setStartDate("");
-                          setEndDate("");
-                          setMonthRange(monthRange === m ? null : m);
-                        }}
-                        style={{
-                          minHeight: 36,
-                          padding: "6px 12px",
-                          fontSize: 12,
-                          fontWeight: 600,
-                          borderRadius: 6,
-                          cursor: "pointer",
-                          border: selected
-                            ? "1px solid #1a4fa0"
-                            : "1px solid #d1d5db",
-                          background: selected ? "#1a4fa0" : "#ffffff",
-                          color: selected ? "#ffffff" : "#1f2937",
-                        }}
-                      >
-                        {m} Months
-                      </button>
-                    );
-                  })}
+
+                <div>
+                  <label
+                    htmlFor="analytics-start-date"
+                    style={{
+                      display: "block",
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: "#475569",
+                      textTransform: "uppercase",
+                      letterSpacing: "0.04em",
+                      marginBottom: 6,
+                    }}
+                  >
+                    From
+                  </label>
+                  <input
+                    id="analytics-start-date"
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    style={{
+                      minHeight: 38,
+                      padding: "5px 11px",
+                      fontSize: 12,
+                      borderRadius: 8,
+                      border: "1px solid #cbd5e1",
+                      color: "#0f172a",
+                      background: "#f8fafc",
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="analytics-end-date"
+                    style={{
+                      display: "block",
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: "#475569",
+                      textTransform: "uppercase",
+                      letterSpacing: "0.04em",
+                      marginBottom: 6,
+                    }}
+                  >
+                    To
+                  </label>
+                  <input
+                    id="analytics-end-date"
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    style={{
+                      minHeight: 38,
+                      padding: "5px 11px",
+                      fontSize: 12,
+                      borderRadius: 8,
+                      border: "1px solid #cbd5e1",
+                      color: "#0f172a",
+                      background: "#f8fafc",
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="analytics-category"
+                    style={{
+                      display: "block",
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: "#475569",
+                      textTransform: "uppercase",
+                      letterSpacing: "0.04em",
+                      marginBottom: 6,
+                    }}
+                  >
+                    Category
+                  </label>
+                  <select
+                    id="analytics-category"
+                    value={selectedCategoryId}
+                    onChange={(e) => setSelectedCategoryId(e.target.value)}
+                    style={{
+                      minHeight: 38,
+                      padding: "5px 11px",
+                      fontSize: 12,
+                      borderRadius: 8,
+                      border: "1px solid #cbd5e1",
+                      color: "#0f172a",
+                      background: "#f8fafc",
+                      cursor: "pointer",
+                      minWidth: 160,
+                    }}
+                  >
+                    <option value="">All Categories</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="analytics-zone"
+                    style={{
+                      display: "block",
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: "#475569",
+                      textTransform: "uppercase",
+                      letterSpacing: "0.04em",
+                      marginBottom: 6,
+                    }}
+                  >
+                    Kulai Zone
+                  </label>
+                  <select
+                    id="analytics-zone"
+                    value={selectedZone}
+                    onChange={(e) => setSelectedZone(e.target.value)}
+                    style={{
+                      minHeight: 38,
+                      padding: "5px 11px",
+                      fontSize: 12,
+                      borderRadius: 8,
+                      border: "1px solid #cbd5e1",
+                      color: "#0f172a",
+                      background: "#f8fafc",
+                      cursor: "pointer",
+                      minWidth: 145,
+                    }}
+                  >
+                    <option value="">All Zones</option>
+                    {KULAI_ZONES.map((z) => (
+                      <option key={z} value={z}>
+                        {z}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
-              <div>
-                <label
-                  htmlFor="analytics-start-date"
-                  style={{
-                    display: "block",
-                    fontSize: 11,
-                    fontWeight: 600,
-                    color: "#374151",
-                    marginBottom: 6,
-                  }}
-                >
-                  From
-                </label>
-                <input
-                  id="analytics-start-date"
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  style={{
-                    minHeight: 36,
-                    padding: "4px 10px",
-                    fontSize: 12,
-                    borderRadius: 6,
-                    border: "1px solid #d1d5db",
-                    color: "#111827",
-                    background: "#ffffff",
-                  }}
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="analytics-end-date"
-                  style={{
-                    display: "block",
-                    fontSize: 11,
-                    fontWeight: 600,
-                    color: "#374151",
-                    marginBottom: 6,
-                  }}
-                >
-                  To
-                </label>
-                <input
-                  id="analytics-end-date"
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  style={{
-                    minHeight: 36,
-                    padding: "4px 10px",
-                    fontSize: 12,
-                    borderRadius: 6,
-                    border: "1px solid #d1d5db",
-                    color: "#111827",
-                    background: "#ffffff",
-                  }}
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="analytics-category"
-                  style={{
-                    display: "block",
-                    fontSize: 11,
-                    fontWeight: 600,
-                    color: "#374151",
-                    marginBottom: 6,
-                  }}
-                >
-                  Category
-                </label>
-                <select
-                  id="analytics-category"
-                  value={selectedCategoryId}
-                  onChange={(e) => setSelectedCategoryId(e.target.value)}
-                  style={{
-                    minHeight: 36,
-                    padding: "4px 10px",
-                    fontSize: 12,
-                    borderRadius: 6,
-                    border: "1px solid #d1d5db",
-                    color: "#111827",
-                    background: "#ffffff",
-                    cursor: "pointer",
-                    minWidth: 150,
-                  }}
-                >
-                  <option value="">All Categories</option>
-                  {categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="analytics-zone"
-                  style={{
-                    display: "block",
-                    fontSize: 11,
-                    fontWeight: 600,
-                    color: "#374151",
-                    marginBottom: 6,
-                  }}
-                >
-                  Kulai Zone
-                </label>
-                <select
-                  id="analytics-zone"
-                  value={selectedZone}
-                  onChange={(e) => setSelectedZone(e.target.value)}
-                  style={{
-                    minHeight: 36,
-                    padding: "4px 10px",
-                    fontSize: 12,
-                    borderRadius: 6,
-                    border: "1px solid #d1d5db",
-                    color: "#111827",
-                    background: "#ffffff",
-                    cursor: "pointer",
-                    minWidth: 140,
-                  }}
-                >
-                  <option value="">All Zones</option>
-                  {KULAI_ZONES.map((z) => (
-                    <option key={z} value={z}>
-                      {z}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <Btn small onClick={resetFilters} style={{ minHeight: 36 }}>
-                Reset
+              <Btn
+                small
+                onClick={resetFilters}
+                style={{
+                  minHeight: 38,
+                  padding: "0 14px",
+                  borderRadius: 8,
+                  background: "#ffffff",
+                  border: "1px solid #cbd5e1",
+                  color: "#334155",
+                  fontWeight: 600,
+                }}
+              >
+                Reset Filters
               </Btn>
             </div>
           </Card>
@@ -948,16 +1642,13 @@ function AdminAnalytics() {
             </div>
           )}
 
-          {/* 4-Cell Data-Dense KPI Strip */}
+          {/* 4-Card Elevated KPI Strip */}
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-              background: "#ffffff",
-              border: "1px solid #e5e7eb",
-              borderRadius: 10,
-              marginBottom: 16,
-              overflow: "hidden",
+              gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+              gap: 14,
+              marginBottom: 18,
             }}
           >
             {[
@@ -965,19 +1656,25 @@ function AdminAnalytics() {
                 label: "Total Complaints",
                 value: loadingOverview ? "..." : summary.total,
                 sub: periodLabel,
-                valueColor: "#111827",
+                accent: "#12356b",
+                tint: "#eff6ff",
+                valueColor: "#0f172a",
               },
               {
                 label: "Resolution Rate",
                 value: loadingOverview ? "..." : `${summary.resolution_rate}%`,
                 sub: `${summary.resolved} resolved`,
-                valueColor: "#166534",
+                accent: "#15803d",
+                tint: "#f0fdf4",
+                valueColor: "#15803d",
               },
               {
                 label: "In Progress",
                 value: loadingOverview ? "..." : summary.in_progress,
                 sub: `${summary.pending} pending review`,
-                valueColor: "#1a4fa0",
+                accent: "#1d4ed8",
+                tint: "#eff6ff",
+                valueColor: "#1d4ed8",
               },
               {
                 label: "Top Hotspot Zone",
@@ -989,56 +1686,76 @@ function AdminAnalytics() {
                 sub: topHotspot
                   ? `${topHotspot.count} complaints (${topHotspot.share_pct}%)`
                   : "No zone records in filter",
-                valueColor: "#991b1b",
+                accent: "#b91c1c",
+                tint: "#fef2f2",
+                valueColor: "#b91c1c",
               },
-            ].map((cell, idx) => (
+            ].map((cell) => (
               <div
                 key={cell.label}
                 style={{
+                  background: "#ffffff",
+                  border: "1px solid #e2e8f0",
+                  borderTop: `3px solid ${cell.accent}`,
+                  borderRadius: 12,
                   padding: "16px 18px",
-                  borderRight: idx < 3 ? "1px solid #e5e7eb" : "none",
+                  boxShadow: "0 1px 3px rgba(15, 23, 42, 0.05)",
                 }}
               >
                 <div
                   style={{
                     fontSize: 11,
-                    fontWeight: 600,
-                    color: "#4b5563",
+                    fontWeight: 700,
+                    color: "#64748b",
                     textTransform: "uppercase",
-                    letterSpacing: "0.04em",
-                    marginBottom: 6,
+                    letterSpacing: "0.05em",
+                    marginBottom: 8,
                   }}
                 >
                   {cell.label}
                 </div>
                 <div
                   style={{
-                    fontSize: 22,
+                    fontSize: 26,
                     fontWeight: 700,
                     color: cell.valueColor,
-                    lineHeight: 1.2,
+                    lineHeight: 1.15,
+                    fontVariantNumeric: "tabular-nums",
                   }}
                 >
                   {cell.value}
                 </div>
-                <div style={{ fontSize: 12, color: "#4b5563", marginTop: 4 }}>
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: "#475569",
+                    marginTop: 6,
+                    fontWeight: 500,
+                  }}
+                >
                   {cell.sub}
                 </div>
               </div>
             ))}
           </div>
 
-          {/* Row 1: Where are complaints concentrating? + Which categories resolve fastest? */}
+          {/* Row 1: Hotspot Analysis + Resolution Rate by Category */}
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))",
               gap: 16,
               marginBottom: 16,
             }}
           >
             {/* Hotspot Zone Cards Grid */}
-            <Card style={{ borderRadius: 12 }}>
+            <Card
+              style={{
+                borderRadius: 14,
+                border: "1px solid #e2e8f0",
+                boxShadow: "0 1px 3px rgba(15, 23, 42, 0.05)",
+              }}
+            >
               <div
                 style={{
                   display: "flex",
@@ -1054,7 +1771,7 @@ function AdminAnalytics() {
                       margin: 0,
                       fontSize: 16,
                       fontWeight: 700,
-                      color: "#111827",
+                      color: "#0f172a",
                     }}
                   >
                     Complaint Hotspot Analysis by Zone
@@ -1063,7 +1780,7 @@ function AdminAnalytics() {
                     style={{
                       margin: "3px 0 0",
                       fontSize: 12,
-                      color: "#6b7280",
+                      color: "#64748b",
                     }}
                   >
                     Distribution of complaints across Kulai district zones
@@ -1072,12 +1789,15 @@ function AdminAnalytics() {
                 <span
                   style={{
                     fontSize: 11,
-                    color: "#6b7280",
+                    fontWeight: 600,
+                    color: "#475569",
+                    background: "#f1f5f9",
+                    padding: "4px 10px",
+                    borderRadius: 999,
                     whiteSpace: "nowrap",
-                    paddingTop: 2,
                   }}
                 >
-                  Filtered: {periodLabel}
+                  {periodLabel}
                 </span>
               </div>
 
@@ -1086,7 +1806,7 @@ function AdminAnalytics() {
                   style={{
                     padding: "40px 0",
                     textAlign: "center",
-                    color: "#4b5563",
+                    color: "#475569",
                     fontSize: 13,
                   }}
                 >
@@ -1097,8 +1817,7 @@ function AdminAnalytics() {
                   <div
                     style={{
                       display: "grid",
-                      gridTemplateColumns:
-                        "repeat(auto-fit, minmax(175px, 1fr))",
+                      gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
                       gap: 10,
                       marginBottom: 14,
                     }}
@@ -1121,10 +1840,14 @@ function AdminAnalytics() {
                             borderRadius: 10,
                             background: style.bg,
                             border: isSelected
-                              ? "2px solid #1a4fa0"
+                              ? "2px solid #12356b"
                               : `1px solid ${style.border}`,
+                            boxShadow: isSelected
+                              ? "0 0 0 3px rgba(18, 53, 107, 0.14)"
+                              : "none",
                             cursor: "pointer",
-                            transition: "border-color 0.15s",
+                            transition:
+                              "border-color 0.15s, box-shadow 0.15s, transform 0.12s",
                           }}
                         >
                           <div
@@ -1132,7 +1855,7 @@ function AdminAnalytics() {
                               display: "flex",
                               justifyContent: "space-between",
                               alignItems: "center",
-                              marginBottom: 6,
+                              marginBottom: 8,
                               gap: 6,
                             }}
                           >
@@ -1140,16 +1863,23 @@ function AdminAnalytics() {
                               style={{
                                 fontSize: 13,
                                 fontWeight: 700,
-                                color: "#111827",
+                                color: "#0f172a",
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
                               }}
                             >
                               {z.zone}
                             </span>
                             <span
                               style={{
-                                fontSize: 11,
-                                fontWeight: 600,
+                                fontSize: 10,
+                                fontWeight: 700,
+                                padding: "2px 7px",
+                                borderRadius: 999,
+                                background: style.badgeBg,
                                 color: style.labelColor,
+                                flexShrink: 0,
                               }}
                             >
                               {z.density}
@@ -1157,16 +1887,61 @@ function AdminAnalytics() {
                           </div>
                           <div
                             style={{
-                              fontSize: 22,
-                              fontWeight: 700,
-                              color: "#111827",
-                              lineHeight: 1.15,
+                              display: "flex",
+                              alignItems: "baseline",
+                              justifyContent: "space-between",
                               marginBottom: 6,
                             }}
                           >
-                            {z.count}
+                            <span
+                              style={{
+                                fontSize: 24,
+                                fontWeight: 700,
+                                color: "#0f172a",
+                                lineHeight: 1.1,
+                                fontVariantNumeric: "tabular-nums",
+                              }}
+                            >
+                              {z.count}
+                            </span>
+                            <span
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 600,
+                                color: "#64748b",
+                                fontVariantNumeric: "tabular-nums",
+                              }}
+                            >
+                              {z.share_pct}%
+                            </span>
                           </div>
-                          <div style={{ fontSize: 11, color: "#4b5563" }}>
+                          <div
+                            style={{
+                              height: 4,
+                              borderRadius: 999,
+                              background: "rgba(15, 23, 42, 0.08)",
+                              overflow: "hidden",
+                              marginBottom: 7,
+                            }}
+                          >
+                            <div
+                              style={{
+                                height: "100%",
+                                width: `${Math.min(100, Math.max(z.count > 0 ? 8 : 0, Number(z.share_pct) || 0))}%`,
+                                background: style.barColor,
+                                borderRadius: 999,
+                              }}
+                            />
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 11,
+                              color: "#475569",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
                             {z.count > 0
                               ? `Top: ${z.dominant_category}`
                               : "No complaints"}
@@ -1184,15 +1959,15 @@ function AdminAnalytics() {
                       alignItems: "center",
                       flexWrap: "wrap",
                       gap: 10,
-                      padding: "10px 14px",
-                      borderRadius: 8,
+                      padding: "11px 14px",
+                      borderRadius: 10,
                       background: "#eff6ff",
                       border: "1px solid #bfdbfe",
                       fontSize: 12,
-                      color: "#1e40af",
+                      color: "#1e3a8a",
                     }}
                   >
-                    <span>
+                    <span style={{ fontWeight: 500 }}>
                       {topHotspot
                         ? `${topHotspot.zone} accounts for ${topHotspot.share_pct}% of filtered complaints, predominantly under ${topHotspot.dominant_category}.`
                         : "No complaint records found for the selected filter period."}
@@ -1208,12 +1983,13 @@ function AdminAnalytics() {
                           )
                         }
                         style={{
-                          background: "none",
-                          border: "none",
-                          padding: 0,
-                          fontSize: 12,
+                          background: "#ffffff",
+                          border: "1px solid #93c5fd",
+                          borderRadius: 6,
+                          padding: "4px 10px",
+                          fontSize: 11,
                           fontWeight: 700,
-                          color: "#1a4fa0",
+                          color: "#12356b",
                           cursor: "pointer",
                         }}
                       >
@@ -1227,15 +2003,21 @@ function AdminAnalytics() {
               )}
             </Card>
 
-            {/* Which categories resolve fastest? */}
-            <Card style={{ borderRadius: 12 }}>
-              <div style={{ marginBottom: 16 }}>
+            {/* Resolution Rate by Category */}
+            <Card
+              style={{
+                borderRadius: 14,
+                border: "1px solid #e2e8f0",
+                boxShadow: "0 1px 3px rgba(15, 23, 42, 0.05)",
+              }}
+            >
+              <div style={{ marginBottom: 18 }}>
                 <h3
                   style={{
                     margin: 0,
                     fontSize: 16,
                     fontWeight: 700,
-                    color: "#111827",
+                    color: "#0f172a",
                   }}
                 >
                   Resolution Rate by Category
@@ -1244,7 +2026,7 @@ function AdminAnalytics() {
                   style={{
                     margin: "3px 0 0",
                     fontSize: 12,
-                    color: "#6b7280",
+                    color: "#64748b",
                   }}
                 >
                   Percentage of resolved complaints across official categories
@@ -1255,7 +2037,7 @@ function AdminAnalytics() {
                   style={{
                     padding: "40px 0",
                     textAlign: "center",
-                    color: "#4b5563",
+                    color: "#475569",
                     fontSize: 13,
                   }}
                 >
@@ -1266,7 +2048,7 @@ function AdminAnalytics() {
                   style={{
                     padding: "40px 0",
                     textAlign: "center",
-                    color: "#4b5563",
+                    color: "#475569",
                     fontSize: 13,
                   }}
                 >
@@ -1274,14 +2056,14 @@ function AdminAnalytics() {
                 </div>
               ) : (
                 <div
-                  style={{ display: "flex", flexDirection: "column", gap: 14 }}
+                  style={{ display: "flex", flexDirection: "column", gap: 16 }}
                 >
                   {resolutionByCategory.map((item) => {
                     const barColor =
                       item.rate >= 70
-                        ? "#1a4fa0"
+                        ? "#15803d"
                         : item.rate >= 50
-                          ? "#3b82f6"
+                          ? "#1d4ed8"
                           : "#dc2626";
                     return (
                       <div key={item.category}>
@@ -1289,20 +2071,40 @@ function AdminAnalytics() {
                           style={{
                             display: "flex",
                             justifyContent: "space-between",
+                            alignItems: "center",
                             fontSize: 12,
-                            marginBottom: 6,
+                            marginBottom: 7,
                           }}
                         >
-                          <span style={{ fontWeight: 600, color: "#111827" }}>
-                            {item.category}{" "}
-                            <span style={{ fontWeight: 400, color: "#6b7280" }}>
-                              ({item.resolved}/{item.total})
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 8,
+                            }}
+                          >
+                            <span style={{ fontWeight: 600, color: "#0f172a" }}>
+                              {item.category}
                             </span>
-                          </span>
+                            <span
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 600,
+                                color: "#475569",
+                                background: "#f1f5f9",
+                                padding: "1px 7px",
+                                borderRadius: 999,
+                                fontVariantNumeric: "tabular-nums",
+                              }}
+                            >
+                              {item.resolved}/{item.total}
+                            </span>
+                          </div>
                           <span
                             style={{
                               fontWeight: 700,
-                              color: item.rate < 50 ? "#dc2626" : "#111827",
+                              color: barColor,
+                              fontVariantNumeric: "tabular-nums",
                             }}
                           >
                             {item.rate}%
@@ -1310,7 +2112,7 @@ function AdminAnalytics() {
                         </div>
                         <div
                           style={{
-                            height: 7,
+                            height: 8,
                             background: "#f1f5f9",
                             borderRadius: 999,
                             overflow: "hidden",
@@ -1322,6 +2124,7 @@ function AdminAnalytics() {
                               height: "100%",
                               background: barColor,
                               borderRadius: 999,
+                              transition: "width 0.3s ease",
                             }}
                           />
                         </div>
@@ -1333,21 +2136,28 @@ function AdminAnalytics() {
             </Card>
           </div>
 
-          {/* Row 2: Are complaints being resolved as fast as they arrive? + Which complaint categories occur most? */}
+          {/* Row 2: Monthly Trend + Priority Queue */}
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))",
               gap: 16,
             }}
           >
-            {/* Grouped Bar Chart: Received (Blue) vs Resolved (Grey) */}
-            <Card style={{ borderRadius: 12 }}>
+            {/* Grouped Bar Chart: Received vs Resolved */}
+            <Card
+              style={{
+                borderRadius: 14,
+                border: "1px solid #e2e8f0",
+                boxShadow: "0 1px 3px rgba(15, 23, 42, 0.05)",
+              }}
+            >
               <div
                 style={{
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "flex-start",
+                  flexWrap: "wrap",
                   gap: 12,
                   marginBottom: 14,
                 }}
@@ -1358,7 +2168,7 @@ function AdminAnalytics() {
                       margin: 0,
                       fontSize: 16,
                       fontWeight: 700,
-                      color: "#111827",
+                      color: "#0f172a",
                     }}
                   >
                     Monthly Complaint Volume and Resolution Trend
@@ -1367,22 +2177,47 @@ function AdminAnalytics() {
                     style={{
                       margin: "3px 0 0",
                       fontSize: 12,
-                      color: "#6b7280",
+                      color: "#64748b",
                     }}
                   >
                     Comparison of received versus resolved complaints ({periodLabel})
                   </p>
                 </div>
-                <span
+                <div
                   style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 12,
                     fontSize: 11,
-                    color: "#6b7280",
-                    whiteSpace: "nowrap",
-                    paddingTop: 2,
+                    fontWeight: 600,
+                    color: "#475569",
                   }}
                 >
-                  Blue: Received · Grey: Resolved
-                </span>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                    <span
+                      style={{
+                        width: 9,
+                        height: 9,
+                        borderRadius: 2,
+                        background: "#12356b",
+                        display: "inline-block",
+                      }}
+                    />
+                    Received
+                  </span>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                    <span
+                      style={{
+                        width: 9,
+                        height: 9,
+                        borderRadius: 2,
+                        background: "#10b981",
+                        display: "inline-block",
+                      }}
+                    />
+                    Resolved
+                  </span>
+                </div>
               </div>
 
               {loadingOverview ? (
@@ -1392,7 +2227,7 @@ function AdminAnalytics() {
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    color: "#4b5563",
+                    color: "#475569",
                     fontSize: 13,
                   }}
                 >
@@ -1406,7 +2241,7 @@ function AdminAnalytics() {
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    color: "#4b5563",
+                    color: "#475569",
                     fontSize: 13,
                     textAlign: "center",
                   }}
@@ -1419,13 +2254,13 @@ function AdminAnalytics() {
                   <BarChart data={trendData} barGap={4} barSize={14}>
                     <XAxis
                       dataKey="month"
-                      tick={{ fontSize: 11, fill: "#6b7280" }}
-                      axisLine={{ stroke: "#e5e7eb" }}
+                      tick={{ fontSize: 11, fill: "#64748b" }}
+                      axisLine={{ stroke: "#e2e8f0" }}
                       tickLine={false}
                     />
                     <YAxis
-                      tick={{ fontSize: 11, fill: "#6b7280" }}
-                      axisLine={{ stroke: "#e5e7eb" }}
+                      tick={{ fontSize: 11, fill: "#64748b" }}
+                      axisLine={{ stroke: "#e2e8f0" }}
                       tickLine={false}
                       allowDecimals={false}
                       width={28}
@@ -1433,20 +2268,21 @@ function AdminAnalytics() {
                     <Tooltip
                       contentStyle={{
                         fontSize: 12,
-                        borderRadius: 8,
-                        border: "1px solid #d1d5db",
+                        borderRadius: 10,
+                        border: "1px solid #cbd5e1",
+                        boxShadow: "0 4px 12px rgba(15, 23, 42, 0.08)",
                       }}
                     />
                     <Bar
                       dataKey="received"
                       name="Received"
-                      fill="#1a4fa0"
+                      fill="#12356b"
                       radius={[4, 4, 0, 0]}
                     />
                     <Bar
                       dataKey="resolved"
                       name="Resolved"
-                      fill="#9ca3af"
+                      fill="#10b981"
                       radius={[4, 4, 0, 0]}
                     />
                   </BarChart>
@@ -1454,8 +2290,14 @@ function AdminAnalytics() {
               )}
             </Card>
 
-            {/* Action Queue: Which complaints need attention first? */}
-            <Card style={{ borderRadius: 12 }}>
+            {/* Unresolved Complaints Priority Queue */}
+            <Card
+              style={{
+                borderRadius: 14,
+                border: "1px solid #e2e8f0",
+                boxShadow: "0 1px 3px rgba(15, 23, 42, 0.05)",
+              }}
+            >
               <div
                 style={{
                   display: "flex",
@@ -1471,7 +2313,7 @@ function AdminAnalytics() {
                       margin: 0,
                       fontSize: 16,
                       fontWeight: 700,
-                      color: "#111827",
+                      color: "#0f172a",
                     }}
                   >
                     Unresolved Complaints Priority Queue
@@ -1480,7 +2322,7 @@ function AdminAnalytics() {
                     style={{
                       margin: "3px 0 0",
                       fontSize: 12,
-                      color: "#6b7280",
+                      color: "#64748b",
                     }}
                   >
                     Longest-open pending and in-progress cases requiring review
@@ -1489,10 +2331,12 @@ function AdminAnalytics() {
                 <span
                   style={{
                     fontSize: 11,
-                    fontWeight: 600,
+                    fontWeight: 700,
+                    padding: "3px 10px",
+                    borderRadius: 999,
+                    background: attentionQueue.length > 0 ? "#fef3c7" : "#dcfce7",
                     color: attentionQueue.length > 0 ? "#b45309" : "#15803d",
                     whiteSpace: "nowrap",
-                    paddingTop: 2,
                   }}
                 >
                   {attentionQueue.length} open shown
@@ -1506,7 +2350,7 @@ function AdminAnalytics() {
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    color: "#4b5563",
+                    color: "#475569",
                     fontSize: 13,
                   }}
                 >
@@ -1538,18 +2382,20 @@ function AdminAnalytics() {
                           justifyContent: "space-between",
                           alignItems: "center",
                           gap: 12,
-                          padding: "10px 12px",
-                          borderRadius: 8,
-                          background: "#f8fafc",
-                          border: "1px solid #e5e7eb",
+                          padding: "10px 14px",
+                          borderRadius: 10,
+                          background: "#ffffff",
+                          border: "1px solid #e2e8f0",
+                          borderLeft: `3px solid ${isPending ? "#d97706" : "#2563eb"}`,
                         }}
                       >
                         <div style={{ minWidth: 0, flex: 1 }}>
                           <div
+                            title={item.title}
                             style={{
-                              fontSize: 12,
+                              fontSize: 12.5,
                               fontWeight: 600,
-                              color: "#111827",
+                              color: "#0f172a",
                               overflow: "hidden",
                               textOverflow: "ellipsis",
                               whiteSpace: "nowrap",
@@ -1560,11 +2406,27 @@ function AdminAnalytics() {
                           <div
                             style={{
                               fontSize: 11,
-                              color: "#6b7280",
-                              marginTop: 2,
+                              color: "#64748b",
+                              marginTop: 3,
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 6,
+                              flexWrap: "wrap",
                             }}
                           >
-                            {item.record_id} · {item.zone} · {item.category}
+                            <span
+                              style={{
+                                fontFamily:
+                                  "ui-monospace, SFMono-Regular, Menlo, monospace",
+                                color: "#475569",
+                              }}
+                            >
+                              {item.record_id}
+                            </span>
+                            <span>·</span>
+                            <span>{item.zone}</span>
+                            <span>·</span>
+                            <span>{item.category}</span>
                           </div>
                         </div>
                         <div
@@ -1575,25 +2437,19 @@ function AdminAnalytics() {
                             flexShrink: 0,
                           }}
                         >
+                          <StatusBadge status={item.status} />
                           <span
                             style={{
                               fontSize: 11,
-                              fontWeight: 600,
+                              fontWeight: 700,
+                              color: item.daysOpen >= 14 ? "#b91c1c" : "#475569",
+                              background:
+                                item.daysOpen >= 14 ? "#fef2f2" : "#f1f5f9",
                               padding: "2px 8px",
-                              borderRadius: 4,
-                              background: isPending ? "#fef3c7" : "#dbeafe",
-                              color: isPending ? "#92400e" : "#1e40af",
-                            }}
-                          >
-                            {item.status}
-                          </span>
-                          <span
-                            style={{
-                              fontSize: 11,
-                              fontWeight: 600,
-                              color: item.daysOpen >= 14 ? "#dc2626" : "#4b5563",
-                              minWidth: 52,
-                              textAlign: "right",
+                              borderRadius: 999,
+                              fontVariantNumeric: "tabular-nums",
+                              minWidth: 58,
+                              textAlign: "center",
                             }}
                           >
                             {item.daysOpen === 0
@@ -1946,14 +2802,7 @@ function AdminAnalytics() {
           style={{ display: "flex", flexDirection: "column", gap: 16 }}
         >
           <Card style={{ borderRadius: 10 }}>
-            <SectionHeader
-              title="Standard Reports"
-              right={
-                <span style={{ fontSize: 12, color: "#4b5563" }}>
-                  Active scope: {periodLabel}
-                </span>
-              }
-            />
+            <SectionHeader title="Standard Reports" />
             {reportError && (
               <div
                 role="alert"
@@ -2035,14 +2884,20 @@ function AdminAnalytics() {
             </div>
           </Card>
 
-          {/* Agentic AI Report Assistant Workspace (wired in Step 5) */}
+          {/* Agentic AI Report Assistant */}
           <Card style={{ borderRadius: 10 }}>
             <SectionHeader
               title="Agentic AI Report Assistant"
               right={
-                <span style={{ fontSize: 12, color: "#4b5563" }}>
-                  Ready for Step 5 backend integration
-                </span>
+                <Btn
+                  small
+                  disabled={aiLoading}
+                  onClick={() =>
+                    setAiSuggestions(pickRandomPresets(AI_PRESET_POOL, 3))
+                  }
+                >
+                  Shuffle Suggestions
+                </Btn>
               }
             />
             <div
@@ -2053,14 +2908,12 @@ function AdminAnalytics() {
                 marginBottom: 12,
               }}
             >
-              {AI_PRESETS.map((preset) => (
+              {aiSuggestions.map((preset) => (
                 <button
                   key={preset.label}
                   type="button"
-                  onClick={() => {
-                    setAiPrompt(preset.prompt);
-                    setAiNotice("");
-                  }}
+                  disabled={aiLoading}
+                  onClick={() => handleRunAiReport(preset.prompt)}
                   style={{
                     minHeight: 36,
                     padding: "6px 12px",
@@ -2070,7 +2923,7 @@ function AdminAnalytics() {
                     border: "1px solid #cbd5e1",
                     background: "#f8fafc",
                     color: "#1f2937",
-                    cursor: "pointer",
+                    cursor: aiLoading ? "not-allowed" : "pointer",
                   }}
                 >
                   {preset.label}
@@ -2080,12 +2933,14 @@ function AdminAnalytics() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!aiPrompt.trim()) return;
-                setAiNotice(
-                  "AI Report Assistant backend endpoint (/api/admin/analytics/ai-report) will be connected in Step 5.",
-                );
+                handleRunAiReport();
               }}
-              style={{ display: "flex", gap: 10, flexWrap: "wrap" }}
+              style={{
+                display: "flex",
+                gap: 10,
+                flexWrap: "wrap",
+                marginBottom: 14,
+              }}
             >
               <label
                 htmlFor="ai-report-prompt"
@@ -2118,25 +2973,205 @@ function AdminAnalytics() {
               <Btn
                 type="submit"
                 primary
-                disabled={!aiPrompt.trim()}
+                disabled={aiLoading || !aiPrompt.trim()}
                 style={{ minHeight: 44, background: "#1a4fa0" }}
               >
-                Generate AI Report
+                {aiLoading ? "Generating..." : "Generate AI Report"}
               </Btn>
             </form>
-            {aiNotice && (
+
+            {aiError && (
               <div
+                role="alert"
                 style={{
-                  marginTop: 12,
-                  padding: "10px 14px",
+                  marginBottom: 14,
+                  padding: "12px 14px",
                   borderRadius: 8,
-                  background: "#eff6ff",
-                  border: "1px solid #bfdbfe",
-                  color: "#1e40af",
+                  background: "#fef2f2",
+                  border: "1px solid #fecaca",
+                  color: "#991b1b",
                   fontSize: 12,
                 }}
               >
-                {aiNotice}
+                {aiError}
+              </div>
+            )}
+
+            {aiReport && (
+              <div
+                style={{
+                  border: "1px solid #cbd5e1",
+                  borderRadius: 10,
+                  padding: 18,
+                  background: "#ffffff",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "flex-start",
+                    flexWrap: "wrap",
+                    gap: 12,
+                    paddingBottom: 12,
+                    borderBottom: "1px solid #e5e7eb",
+                    marginBottom: 14,
+                  }}
+                >
+                  <div>
+                    <h3
+                      style={{
+                        margin: 0,
+                        fontSize: 16,
+                        fontWeight: 700,
+                        color: "#111827",
+                      }}
+                    >
+                      {aiReport.title}
+                    </h3>
+                    <div
+                      style={{ fontSize: 11, color: "#4b5563", marginTop: 4 }}
+                    >
+                      Generated: {aiReport.generated_at}
+                    </div>
+                  </div>
+                  <Btn
+                    primary
+                    disabled={aiPdfLoading}
+                    onClick={handleDownloadAiPdf}
+                    style={{ minHeight: 40, background: "#1a4fa0" }}
+                  >
+                    {aiPdfLoading ? "Preparing PDF..." : "Download Official PDF"}
+                  </Btn>
+                </div>
+
+                {Array.isArray(aiReport.tools_executed) &&
+                  aiReport.tools_executed.length > 0 && (
+                    <div style={{ marginBottom: 14 }}>
+                      <div
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 600,
+                          color: "#4b5563",
+                          marginBottom: 6,
+                        }}
+                      >
+                        Tools Executed
+                      </div>
+                      <div
+                        style={{ display: "flex", gap: 8, flexWrap: "wrap" }}
+                      >
+                        {aiReport.tools_executed.map((t, idx) => (
+                          <span
+                            key={`${t.tool}-${idx}`}
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 600,
+                              padding: "4px 9px",
+                              borderRadius: 5,
+                              background: "#eff6ff",
+                              color: "#1e40af",
+                              border: "1px solid #bfdbfe",
+                            }}
+                          >
+                            {t.tool}
+                            {t.args && Object.keys(t.args).length > 0
+                              ? ` (${Object.entries(t.args)
+                                  .map(([k, v]) => `${k}=${v}`)
+                                  .join(", ")})`
+                              : ""}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                {aiReport.executive_summary && (
+                  <p
+                    style={{
+                      fontSize: 13,
+                      color: "#1f2937",
+                      lineHeight: 1.55,
+                      margin: "0 0 14px",
+                    }}
+                  >
+                    {aiReport.executive_summary}
+                  </p>
+                )}
+
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+                    gap: 16,
+                  }}
+                >
+                  <div
+                    style={{
+                      background: "#f8fafc",
+                      padding: 14,
+                      borderRadius: 8,
+                      border: "1px solid #e5e7eb",
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 700,
+                        color: "#111827",
+                        marginBottom: 8,
+                      }}
+                    >
+                      Key Findings
+                    </div>
+                    <ul
+                      style={{
+                        margin: 0,
+                        paddingLeft: 18,
+                        fontSize: 12,
+                        color: "#374151",
+                        lineHeight: 1.6,
+                      }}
+                    >
+                      {(aiReport.key_findings || []).map((f, i) => (
+                        <li key={i}>{f}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div
+                    style={{
+                      background: "#f8fafc",
+                      padding: 14,
+                      borderRadius: 8,
+                      border: "1px solid #e5e7eb",
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 700,
+                        color: "#111827",
+                        marginBottom: 8,
+                      }}
+                    >
+                      Recommended Actions
+                    </div>
+                    <ul
+                      style={{
+                        margin: 0,
+                        paddingLeft: 18,
+                        fontSize: 12,
+                        color: "#374151",
+                        lineHeight: 1.6,
+                      }}
+                    >
+                      {(aiReport.recommended_actions || []).map((a, i) => (
+                        <li key={i}>{a}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
               </div>
             )}
           </Card>
@@ -2152,13 +3187,121 @@ function AdminAnalytics() {
         }}
         title={previewMeta?.title || "Report Preview"}
         subtitle={previewMeta?.desc}
+        tag={previewMeta?.tag ? `${previewMeta.tag} Report` : "Official Report"}
+        footer={
+          !previewLoading && previewPayload ? (
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 12,
+              }}
+            >
+              <div
+                style={{
+                  fontSize: 12,
+                  color: "#475569",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                }}
+              >
+                <span
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: "50%",
+                    background: "#15803d",
+                    display: "inline-block",
+                  }}
+                />
+                <span>Official Kulai District Office format</span>
+              </div>
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <Btn
+                  onClick={() => exportReportExcel(previewMeta, previewPayload)}
+                  style={{
+                    minHeight: 40,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 8,
+                    background: "#ffffff",
+                    border: "1px solid #cbd5e1",
+                    color: "#0f172a",
+                    fontWeight: 600,
+                    padding: "0 16px",
+                  }}
+                >
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <rect
+                      x="2"
+                      y="2"
+                      width="12"
+                      height="12"
+                      rx="2"
+                      stroke="#15803d"
+                      strokeWidth="1.4"
+                    />
+                    <path
+                      d="M2 6h12M6 6v8"
+                      stroke="#15803d"
+                      strokeWidth="1.4"
+                    />
+                  </svg>
+                  Export Official Excel (.xlsx)
+                </Btn>
+                <Btn
+                  primary
+                  disabled={exportingPdf}
+                  onClick={() => exportReportPdf(previewMeta)}
+                  style={{
+                    minHeight: 40,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 8,
+                    background: "#12356b",
+                    color: "#ffffff",
+                    fontWeight: 600,
+                    padding: "0 18px",
+                    boxShadow: "0 2px 6px rgba(18, 53, 107, 0.28)",
+                  }}
+                >
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M8 2.5v7.5m0 0l-2.75-2.75M8 10l2.75-2.75M3 12.5h10"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  {exportingPdf ? "Exporting PDF..." : "Download Official PDF"}
+                </Btn>
+              </div>
+            </div>
+          ) : null
+        }
       >
         {previewLoading ? (
           <div
             style={{
-              padding: "32px 0",
+              padding: "44px 16px",
               textAlign: "center",
-              color: "#4b5563",
+              color: "#475569",
               fontSize: 13,
             }}
           >
@@ -2167,165 +3310,706 @@ function AdminAnalytics() {
         ) : !previewPayload ? (
           <div
             style={{
-              padding: "24px 0",
+              padding: "28px 16px",
               textAlign: "center",
               color: "#991b1b",
+              background: "#fef2f2",
+              border: "1px solid #fecaca",
+              borderRadius: 10,
               fontSize: 13,
             }}
           >
             Unable to load report data.
           </div>
         ) : (
-          <div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
             {previewPayload.summary && (
-              <div style={{ marginBottom: 16 }}>
-                <div
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 700,
-                    color: "#111827",
-                    marginBottom: 8,
-                  }}
-                >
-                  Complaints Summary
-                </div>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(4, 1fr)",
-                    gap: 8,
-                  }}
-                >
-                  {[
-                    { label: "Total", value: previewPayload.summary.total },
-                    {
-                      label: "Resolved",
-                      value: previewPayload.summary.resolved,
-                    },
-                    {
-                      label: "In Progress",
-                      value: previewPayload.summary.in_progress,
-                    },
-                    {
-                      label: "Rate",
-                      value: `${previewPayload.summary.resolution_rate}%`,
-                    },
-                  ].map((s) => (
-                    <div
-                      key={s.label}
+              <>
+                {/* Section 1: KPI Strip */}
+                <div>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      marginBottom: 10,
+                    }}
+                  >
+                    <span
                       style={{
-                        background: "#f8fafc",
-                        border: "1px solid #e5e7eb",
-                        borderRadius: 6,
-                        padding: "8px 10px",
-                        textAlign: "center",
+                        width: 3,
+                        height: 14,
+                        borderRadius: 2,
+                        background: "#12356b",
+                      }}
+                    />
+                    <span
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 700,
+                        color: "#0f172a",
+                        letterSpacing: "0.03em",
+                        textTransform: "uppercase",
                       }}
                     >
+                      Complaint Key Performance Indicators
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns:
+                        "repeat(auto-fit, minmax(140px, 1fr))",
+                      gap: 10,
+                    }}
+                  >
+                    {[
+                      {
+                        label: "Total Complaints",
+                        value: previewPayload.summary.total,
+                        accent: "#12356b",
+                        bg: "#f8fafc",
+                      },
+                      {
+                        label: "Resolved",
+                        value: previewPayload.summary.resolved,
+                        accent: "#15803d",
+                        bg: "#f0fdf4",
+                      },
+                      {
+                        label: "In Progress",
+                        value: previewPayload.summary.in_progress,
+                        accent: "#b45309",
+                        bg: "#fffbeb",
+                      },
+                      {
+                        label: "Resolution Rate",
+                        value: `${previewPayload.summary.resolution_rate}%`,
+                        accent: "#1d4ed8",
+                        bg: "#eff6ff",
+                      },
+                    ].map((s) => (
                       <div
+                        key={s.label}
                         style={{
-                          fontSize: 16,
-                          fontWeight: 700,
-                          color: "#1a4fa0",
+                          background: s.bg,
+                          border: "1px solid #e2e8f0",
+                          borderTop: `3px solid ${s.accent}`,
+                          borderRadius: 10,
+                          padding: "12px 14px",
                         }}
                       >
-                        {s.value}
+                        <div
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 600,
+                            color: "#475569",
+                            marginBottom: 4,
+                          }}
+                        >
+                          {s.label}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 22,
+                            fontWeight: 700,
+                            color: s.accent,
+                            fontVariantNumeric: "tabular-nums",
+                            lineHeight: 1.15,
+                          }}
+                        >
+                          {s.value}
+                        </div>
                       </div>
-                      <div style={{ fontSize: 11, color: "#4b5563" }}>
-                        {s.label}
+                    ))}
+                  </div>
+                </div>
+
+                {/* Section 2: Top Hotspots */}
+                {Array.isArray(previewPayload.hotspots) &&
+                  previewPayload.hotspots.some((h) => h.count > 0) && (
+                    <div>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 8,
+                          marginBottom: 10,
+                        }}
+                      >
+                        <span
+                          style={{
+                            width: 3,
+                            height: 14,
+                            borderRadius: 2,
+                            background: "#c49a2c",
+                          }}
+                        />
+                        <span
+                          style={{
+                            fontSize: 12,
+                            fontWeight: 700,
+                            color: "#0f172a",
+                            letterSpacing: "0.03em",
+                            textTransform: "uppercase",
+                          }}
+                        >
+                          Top Kulai Hotspot Zones
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns:
+                            "repeat(auto-fit, minmax(190px, 1fr))",
+                          gap: 10,
+                        }}
+                      >
+                        {previewPayload.hotspots
+                          .filter((h) => h.count > 0)
+                          .slice(0, 3)
+                          .map((z) => {
+                            const isTop = z.rank === 1;
+                            return (
+                              <div
+                                key={z.zone}
+                                style={{
+                                  padding: "12px 14px",
+                                  borderRadius: 10,
+                                  border: isTop
+                                    ? "1px solid #bfdbfe"
+                                    : "1px solid #e2e8f0",
+                                  background: isTop ? "#f8fbff" : "#ffffff",
+                                }}
+                              >
+                                <div
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "space-between",
+                                    gap: 8,
+                                    marginBottom: 6,
+                                  }}
+                                >
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      alignItems: "center",
+                                      gap: 6,
+                                      minWidth: 0,
+                                    }}
+                                  >
+                                    <span
+                                      style={{
+                                        fontSize: 10,
+                                        fontWeight: 700,
+                                        padding: "2px 6px",
+                                        borderRadius: 5,
+                                        background: isTop
+                                          ? "#12356b"
+                                          : "#e2e8f0",
+                                        color: isTop ? "#ffffff" : "#334155",
+                                      }}
+                                    >
+                                      #{z.rank}
+                                    </span>
+                                    <span
+                                      style={{
+                                        fontSize: 13,
+                                        fontWeight: 700,
+                                        color: "#0f172a",
+                                        overflow: "hidden",
+                                        textOverflow: "ellipsis",
+                                        whiteSpace: "nowrap",
+                                      }}
+                                    >
+                                      {z.zone}
+                                    </span>
+                                  </div>
+                                  <span
+                                    style={{
+                                      fontSize: 12,
+                                      fontWeight: 700,
+                                      color: "#12356b",
+                                      fontVariantNumeric: "tabular-nums",
+                                      flexShrink: 0,
+                                    }}
+                                  >
+                                    {z.count} cases
+                                  </span>
+                                </div>
+                                <div
+                                  style={{
+                                    height: 5,
+                                    borderRadius: 999,
+                                    background: "#e2e8f0",
+                                    overflow: "hidden",
+                                    marginBottom: 6,
+                                  }}
+                                >
+                                  <div
+                                    style={{
+                                      height: "100%",
+                                      width: `${Math.min(100, Math.max(6, Number(z.share_pct) || 0))}%`,
+                                      background: isTop ? "#12356b" : "#3b82f6",
+                                      borderRadius: 999,
+                                    }}
+                                  />
+                                </div>
+                                <div
+                                  style={{
+                                    fontSize: 11,
+                                    color: "#475569",
+                                    display: "flex",
+                                    justifyContent: "space-between",
+                                    gap: 6,
+                                  }}
+                                >
+                                  <span>{z.dominant_category}</span>
+                                  <span
+                                    style={{
+                                      fontWeight: 600,
+                                      fontVariantNumeric: "tabular-nums",
+                                    }}
+                                  >
+                                    {z.share_pct}%
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
                       </div>
                     </div>
-                  ))}
-                </div>
-              </div>
+                  )}
+
+                {/* Section 3: Recent Records Table */}
+                {Array.isArray(previewPayload.rows) &&
+                  previewPayload.rows.length > 0 && (
+                    <div>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 8,
+                          marginBottom: 10,
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 8,
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: 3,
+                              height: 14,
+                              borderRadius: 2,
+                              background: "#12356b",
+                            }}
+                          />
+                          <span
+                            style={{
+                              fontSize: 12,
+                              fontWeight: 700,
+                              color: "#0f172a",
+                              letterSpacing: "0.03em",
+                              textTransform: "uppercase",
+                            }}
+                          >
+                            Recent Complaint Records
+                          </span>
+                        </div>
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 600,
+                            color: "#475569",
+                            background: "#f1f5f9",
+                            padding: "2px 8px",
+                            borderRadius: 999,
+                          }}
+                        >
+                          Showing {Math.min(5, previewPayload.rows.length)} of{" "}
+                          {previewPayload.rows.length}
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          overflowX: "auto",
+                          border: "1px solid #e2e8f0",
+                          borderRadius: 10,
+                        }}
+                      >
+                        <table
+                          style={{
+                            width: "100%",
+                            borderCollapse: "collapse",
+                            fontSize: 12,
+                          }}
+                        >
+                          <thead>
+                            <tr
+                              style={{
+                                background: "#f8fafc",
+                                borderBottom: "1px solid #e2e8f0",
+                              }}
+                            >
+                              {[
+                                "Record ID",
+                                "Title",
+                                "Category",
+                                "Zone",
+                                "Status",
+                              ].map((h) => (
+                                <th
+                                  key={h}
+                                  style={{
+                                    textAlign: "left",
+                                    padding: "9px 12px",
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    color: "#334155",
+                                    textTransform: "uppercase",
+                                    letterSpacing: "0.04em",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  {h}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {previewPayload.rows.slice(0, 5).map((r, idx) => (
+                              <tr
+                                key={r.record_id}
+                                style={{
+                                  borderBottom:
+                                    idx <
+                                    Math.min(5, previewPayload.rows.length) - 1
+                                      ? "1px solid #f1f5f9"
+                                      : "none",
+                                  background: "#ffffff",
+                                }}
+                                onMouseEnter={(e) => {
+                                  e.currentTarget.style.background = "#f8fafc";
+                                }}
+                                onMouseLeave={(e) => {
+                                  e.currentTarget.style.background = "#ffffff";
+                                }}
+                              >
+                                <td
+                                  style={{
+                                    padding: "10px 12px",
+                                    whiteSpace: "nowrap",
+                                    fontFamily:
+                                      "ui-monospace, SFMono-Regular, Menlo, monospace",
+                                    fontSize: 11,
+                                    color: "#475569",
+                                  }}
+                                >
+                                  {r.record_id}
+                                </td>
+                                <td
+                                  title={r.title}
+                                  style={{
+                                    padding: "10px 12px",
+                                    maxWidth: 210,
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                    whiteSpace: "nowrap",
+                                    color: "#0f172a",
+                                    fontWeight: 500,
+                                  }}
+                                >
+                                  {r.title}
+                                </td>
+                                <td
+                                  style={{
+                                    padding: "10px 12px",
+                                    color: "#334155",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  {r.category}
+                                </td>
+                                <td
+                                  style={{
+                                    padding: "10px 12px",
+                                    color: "#334155",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  {r.zone || r.location}
+                                </td>
+                                <td
+                                  style={{
+                                    padding: "10px 12px",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  <StatusBadge status={r.status} />
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+              </>
             )}
 
             {previewPayload.chatbot && (
-              <div style={{ marginBottom: 16 }}>
-                <div
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 700,
-                    color: "#111827",
-                    marginBottom: 8,
-                  }}
-                >
-                  Chatbot Summary
-                </div>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(4, 1fr)",
-                    gap: 8,
-                  }}
-                >
-                  {[
-                    {
-                      label: "Conversations",
-                      value: previewPayload.chatbot.total_conversations,
-                    },
-                    {
-                      label: "Messages",
-                      value: previewPayload.chatbot.total_messages,
-                    },
-                    {
-                      label: "Open",
-                      value: previewPayload.chatbot.stats?.open ?? 0,
-                    },
-                    {
-                      label: "Closed",
-                      value: previewPayload.chatbot.stats?.closed ?? 0,
-                    },
-                  ].map((s) => (
-                    <div
-                      key={s.label}
+              <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                <div>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      marginBottom: 10,
+                    }}
+                  >
+                    <span
                       style={{
-                        background: "#f8fafc",
-                        border: "1px solid #e5e7eb",
-                        borderRadius: 6,
-                        padding: "8px 10px",
-                        textAlign: "center",
+                        width: 3,
+                        height: 14,
+                        borderRadius: 2,
+                        background: "#12356b",
+                      }}
+                    />
+                    <span
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 700,
+                        color: "#0f172a",
+                        letterSpacing: "0.03em",
+                        textTransform: "uppercase",
                       }}
                     >
+                      Chatbot Interaction Summary
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns:
+                        "repeat(auto-fit, minmax(140px, 1fr))",
+                      gap: 10,
+                    }}
+                  >
+                    {[
+                      {
+                        label: "Conversations",
+                        value: previewPayload.chatbot.total_conversations,
+                        accent: "#12356b",
+                        bg: "#f8fafc",
+                      },
+                      {
+                        label: "Messages",
+                        value: previewPayload.chatbot.total_messages,
+                        accent: "#1d4ed8",
+                        bg: "#eff6ff",
+                      },
+                      {
+                        label: "Open Sessions",
+                        value: previewPayload.chatbot.stats?.open ?? 0,
+                        accent: "#b45309",
+                        bg: "#fffbeb",
+                      },
+                      {
+                        label: "Closed Sessions",
+                        value: previewPayload.chatbot.stats?.closed ?? 0,
+                        accent: "#15803d",
+                        bg: "#f0fdf4",
+                      },
+                    ].map((s) => (
                       <div
+                        key={s.label}
                         style={{
-                          fontSize: 16,
-                          fontWeight: 700,
-                          color: "#1a4fa0",
+                          background: s.bg,
+                          border: "1px solid #e2e8f0",
+                          borderTop: `3px solid ${s.accent}`,
+                          borderRadius: 10,
+                          padding: "12px 14px",
                         }}
                       >
-                        {s.value}
+                        <div
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 600,
+                            color: "#475569",
+                            marginBottom: 4,
+                          }}
+                        >
+                          {s.label}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 22,
+                            fontWeight: 700,
+                            color: s.accent,
+                            fontVariantNumeric: "tabular-nums",
+                            lineHeight: 1.15,
+                          }}
+                        >
+                          {s.value}
+                        </div>
                       </div>
-                      <div style={{ fontSize: 11, color: "#4b5563" }}>
-                        {s.label}
-                      </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
+
+                {(previewPayload.chatbot.common_questions || []).length > 0 && (
+                  <div>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        marginBottom: 10,
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: 3,
+                          height: 14,
+                          borderRadius: 2,
+                          background: "#c49a2c",
+                        }}
+                      />
+                      <span
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 700,
+                          color: "#0f172a",
+                          letterSpacing: "0.03em",
+                          textTransform: "uppercase",
+                        }}
+                      >
+                        Persisted AI Query Topics
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        overflowX: "auto",
+                        border: "1px solid #e2e8f0",
+                        borderRadius: 10,
+                      }}
+                    >
+                      <table
+                        style={{
+                          width: "100%",
+                          borderCollapse: "collapse",
+                          fontSize: 12,
+                        }}
+                      >
+                        <thead>
+                          <tr
+                            style={{
+                              background: "#f8fafc",
+                              borderBottom: "1px solid #e2e8f0",
+                            }}
+                          >
+                            {[
+                              "Topic",
+                              "Queries",
+                              "Share",
+                              "Sample Inquiry",
+                            ].map((h) => (
+                              <th
+                                key={h}
+                                style={{
+                                  textAlign: "left",
+                                  padding: "9px 12px",
+                                  fontSize: 11,
+                                  fontWeight: 700,
+                                  color: "#334155",
+                                  textTransform: "uppercase",
+                                  letterSpacing: "0.04em",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {h}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {previewPayload.chatbot.common_questions
+                            .slice(0, 6)
+                            .map((t, idx, arr) => (
+                              <tr
+                                key={t.topic}
+                                style={{
+                                  borderBottom:
+                                    idx < arr.length - 1
+                                      ? "1px solid #f1f5f9"
+                                      : "none",
+                                  background: "#ffffff",
+                                }}
+                                onMouseEnter={(e) => {
+                                  e.currentTarget.style.background = "#f8fafc";
+                                }}
+                                onMouseLeave={(e) => {
+                                  e.currentTarget.style.background = "#ffffff";
+                                }}
+                              >
+                                <td
+                                  style={{
+                                    padding: "10px 12px",
+                                    fontWeight: 600,
+                                    color: "#0f172a",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  {t.topic}
+                                </td>
+                                <td
+                                  style={{
+                                    padding: "10px 12px",
+                                    fontVariantNumeric: "tabular-nums",
+                                    color: "#334155",
+                                  }}
+                                >
+                                  {t.count}
+                                </td>
+                                <td
+                                  style={{
+                                    padding: "10px 12px",
+                                    fontVariantNumeric: "tabular-nums",
+                                    fontWeight: 600,
+                                    color: "#12356b",
+                                  }}
+                                >
+                                  {t.pct}
+                                </td>
+                                <td
+                                  title={(t.messages || [])[0] || "-"}
+                                  style={{
+                                    padding: "10px 12px",
+                                    color: "#475569",
+                                    maxWidth: 260,
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  {(t.messages || [])[0] || "-"}
+                                </td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
-
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "flex-end",
-                gap: 10,
-                marginTop: 18,
-              }}
-            >
-              <Btn
-                onClick={() => exportReportCsv(previewMeta, previewPayload)}
-                style={{ minHeight: 40 }}
-              >
-                Export CSV
-              </Btn>
-              <Btn
-                primary
-                onClick={() => exportReportPdf(previewMeta, previewPayload)}
-                style={{ minHeight: 40, background: "#1a4fa0" }}
-              >
-                Export PDF
-              </Btn>
-            </div>
           </div>
         )}
       </Modal>

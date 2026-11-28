@@ -146,6 +146,8 @@ Route::middleware(['auth:sanctum', 'admin'])->prefix('admin/analytics')->group(f
     Route::get('/generate', [AnalyticsController::class, 'generate']);
     Route::post('/export', [AnalyticsController::class, 'export']);
     Route::get('/hotspots', [AnalyticsController::class, 'hotspots']);
+    Route::post('/ai-report', [AnalyticsController::class, 'aiReport']);
+    Route::post('/ai-report/pdf', [AnalyticsController::class, 'aiReportPdf']);
 });
 
 /*
