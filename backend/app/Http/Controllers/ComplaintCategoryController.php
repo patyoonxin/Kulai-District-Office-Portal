@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Complaint;
 use App\Models\ComplaintCategory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class ComplaintCategoryController extends Controller
 {
@@ -31,7 +33,8 @@ class ComplaintCategoryController extends Controller
     {
         $categories = ComplaintCategory::where('is_active', true)
             ->orderBy('name')
-            ->get();
+            ->get()
+            ->makeHidden('default_priority'); // ADP2 V2: urgency config is admin-only
 
         return response()->json($categories);
     }
@@ -50,7 +53,11 @@ class ComplaintCategoryController extends Controller
             'synonyms'    => ['nullable', 'array'],
             'synonyms.*'  => ['string', 'max:100'],
             'is_active'   => ['boolean'],
+            // ADP2 V2 — urgency used when Gemini cannot assess a complaint
+            'default_priority' => ['nullable', Rule::in(Complaint::PRIORITIES)],
         ]);
+
+        $validated['default_priority'] = $validated['default_priority'] ?? Complaint::DEFAULT_PRIORITY;
 
         $category = ComplaintCategory::create($validated);
 
@@ -90,6 +97,8 @@ class ComplaintCategoryController extends Controller
             'synonyms'    => ['nullable', 'array'],
             'synonyms.*'  => ['string', 'max:100'],
             'is_active'   => ['boolean'],
+            // ADP2 V2 — omitted → keep the current default priority
+            'default_priority' => ['sometimes', 'required', Rule::in(Complaint::PRIORITIES)],
         ]);
 
         $category->update($validated);

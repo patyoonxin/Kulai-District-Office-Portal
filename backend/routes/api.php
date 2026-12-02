@@ -12,6 +12,7 @@ use App\Http\Controllers\AdminComplaintController;
 use App\Http\Controllers\ComplaintCategoryController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\ChatbotAnalyticsController;
+use App\Http\Controllers\NotificationController;
 use App\Models\User;
 
 
@@ -94,10 +95,12 @@ Route::prefix('admin/complaints')->group(function () {
     Route::get('/{id}', [AdminComplaintController::class, 'show']);
 
     // Submit an official admin response to a complaint
-    Route::post('/{id}/respond', [AdminComplaintController::class, 'respond']);
+    Route::post('/{id}/respond', [AdminComplaintController::class, 'respond'])
+        ->middleware(['auth:sanctum', 'admin']);
 
     // Update the status of a complaint
-    Route::patch('/{id}/status', [AdminComplaintController::class, 'updateStatus']);
+    Route::patch('/{id}/status', [AdminComplaintController::class, 'updateStatus'])
+        ->middleware(['auth:sanctum', 'admin']);
 });
 
 /*
@@ -111,10 +114,10 @@ Route::get('/complaint-categories/active', [ComplaintCategoryController::class, 
 
 Route::prefix('admin/complaint-categories')->group(function () {
     Route::get('/', [ComplaintCategoryController::class, 'index']);
-    Route::post('/', [ComplaintCategoryController::class, 'store']);
+    Route::post('/', [ComplaintCategoryController::class, 'store'])->middleware(['auth:sanctum', 'admin']);
     Route::get('/{id}', [ComplaintCategoryController::class, 'show']);
-    Route::put('/{id}', [ComplaintCategoryController::class, 'update']);
-    Route::delete('/{id}', [ComplaintCategoryController::class, 'destroy']);
+    Route::put('/{id}', [ComplaintCategoryController::class, 'update'])->middleware(['auth:sanctum', 'admin']);
+    Route::delete('/{id}', [ComplaintCategoryController::class, 'destroy'])->middleware(['auth:sanctum', 'admin']);
 });
 
 /*
@@ -304,10 +307,12 @@ Route::prefix('admin/complaints')->group(function () {
     Route::get('/{id}', [AdminComplaintController::class, 'show']);
 
     // Submit an official admin response to a complaint
-    Route::post('/{id}/respond', [AdminComplaintController::class, 'respond']);
+    Route::post('/{id}/respond', [AdminComplaintController::class, 'respond'])
+        ->middleware(['auth:sanctum', 'admin']);
 
     // Update the status of a complaint
-    Route::patch('/{id}/status', [AdminComplaintController::class, 'updateStatus']);
+    Route::patch('/{id}/status', [AdminComplaintController::class, 'updateStatus'])
+        ->middleware(['auth:sanctum', 'admin']);
 });
 
 /*
@@ -321,8 +326,38 @@ Route::get('/complaint-categories/active', [ComplaintCategoryController::class, 
 
 Route::prefix('admin/complaint-categories')->group(function () {
     Route::get('/', [ComplaintCategoryController::class, 'index']);
-    Route::post('/', [ComplaintCategoryController::class, 'store']);
+    Route::post('/', [ComplaintCategoryController::class, 'store'])->middleware(['auth:sanctum', 'admin']);
     Route::get('/{id}', [ComplaintCategoryController::class, 'show']);
-    Route::put('/{id}', [ComplaintCategoryController::class, 'update']);
-    Route::delete('/{id}', [ComplaintCategoryController::class, 'destroy']);
+    Route::put('/{id}', [ComplaintCategoryController::class, 'update'])->middleware(['auth:sanctum', 'admin']);
+    Route::delete('/{id}', [ComplaintCategoryController::class, 'destroy'])->middleware(['auth:sanctum', 'admin']);
+});
+
+/*
+|--------------------------------------------------------------------------
+| ADP2 Version 2 — Complaint Management Improvements
+|--------------------------------------------------------------------------
+| All routes here require a Sanctum token (issued at login).
+|
+| Improvement 1 — AI Urgency Level : PATCH /api/admin/complaints/{id}/priority
+| Improvement 2 — Notification Bell: GET   /api/notifications
+|                                    PATCH /api/notifications/read-all
+|                                    PATCH /api/notifications/{id}/read
+| Improvement 4 — AI-Drafted Reply : POST  /api/admin/complaints/{id}/suggest-reply
+| (Improvement 3 — Resolution Proof extends /respond and /status above.)
+*/
+Route::middleware('auth:sanctum')->group(function () {
+
+    // UC034 View Notifications — scoped to the authenticated user
+    Route::get('/notifications', [NotificationController::class, 'index']);
+    Route::patch('/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
+    Route::patch('/notifications/{id}/read', [NotificationController::class, 'markAsRead']);
+
+    Route::middleware('admin')->prefix('admin/complaints')->group(function () {
+        // Manual urgency override (UC021)
+        Route::patch('/{id}/priority', [AdminComplaintController::class, 'updatePriority']);
+
+        // UC035 Generate Draft Response — rate-limited to protect the Gemini quota
+        Route::post('/{id}/suggest-reply', [AdminComplaintController::class, 'suggestReply'])
+            ->middleware('throttle:10,1');
+    });
 });
