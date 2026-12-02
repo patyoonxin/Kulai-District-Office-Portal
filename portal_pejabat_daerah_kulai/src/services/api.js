@@ -657,3 +657,48 @@ export const adminChatAPI = {
   markAsRead: (conversationId, readerId) =>
     chatAPI.markAsRead(conversationId, readerId),
 };
+
+// ============================================
+// AI ESCALATION INTELLIGENCE (Laravel Backend)
+// ============================================
+const authHeaders = () => ({
+  "Content-Type": "application/json",
+  Accept: "application/json",
+  Authorization: `Bearer ${localStorage.getItem("authToken")}`,
+});
+
+export const escalationAPI = {
+  // Citizen: send the AI chatbot conversation that happened before hand-off
+  sendHandoffTranscript: async (conversationId, messages) => {
+    const res = await fetch(`${API_BASE_URL}/conversations/${conversationId}/handoff`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ messages }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.message || "Failed to send hand-off transcript");
+    return data;
+  },
+
+  // Admin: read the AI analysis + chatbot transcript
+  getInsights: async (conversationId) => {
+    const res = await fetch(`${API_BASE_URL}/admin/conversations/${conversationId}/insights`, {
+      headers: authHeaders(),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.message || "Failed to load AI insights");
+    return data;
+  },
+
+  // Admin: run the AI analysis now (force = re-analyse even if unchanged)
+  analyseNow: async (conversationId, force = false) => {
+    const res = await fetch(`${API_BASE_URL}/admin/conversations/${conversationId}/insights`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ force }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.message || "AI analysis failed");
+    return data;
+  },
+};

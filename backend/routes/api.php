@@ -7,6 +7,7 @@ use App\Http\Controllers\FaqController;
 use App\Http\Controllers\ChatbotController;
 use App\Http\Controllers\ChatConversationController;
 use App\Http\Controllers\ChatMessageController;
+use App\Http\Controllers\EscalationController;
 use App\Http\Controllers\UserComplaintController;
 use App\Http\Controllers\AdminComplaintController;
 use App\Http\Controllers\ComplaintCategoryController;
@@ -205,6 +206,22 @@ Route::get('/conversations/{id}', [ChatConversationController::class, 'show']);
 Route::post('/messages', [ChatMessageController::class, 'store']);
 Route::get('/messages/{conversationId}', [ChatMessageController::class, 'index']);
 Route::patch('/messages/{conversationId}/read', [ChatMessageController::class, 'markAsRead']);
+
+/*
+|--------------------------------------------------------------------------
+| AI-Powered Escalation Intelligence (AI Chatbot Subsystem V2)
+|--------------------------------------------------------------------------
+| Citizen sends the AI chatbot transcript at hand-off; admins read the AI
+| classification, extracted information and conversation summary.
+*/
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/conversations/{id}/handoff', [EscalationController::class, 'handoff']);
+
+    Route::middleware('admin')->group(function () {
+        Route::get('/admin/conversations/{id}/insights', [EscalationController::class, 'show']);
+        Route::post('/admin/conversations/{id}/insights', [EscalationController::class, 'refresh']);
+    });
+});
 
 //Auth routes
 Route::post('/register', [AuthController::class, 'register']);

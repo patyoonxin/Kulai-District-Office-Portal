@@ -9,6 +9,7 @@ use App\Models\Faq;
 use App\Models\User;
 use App\Events\ChatMessageSent;
 use App\Events\ChatMessagesRead;
+use App\Jobs\AnalyseEscalation;
 
 class ChatMessageController extends Controller
 {
@@ -47,6 +48,9 @@ class ChatMessageController extends Controller
         $autoReply = null;
 
         if ($sender && $sender->role === 'user') {
+            // AI Escalation Intelligence: re-analyse in the background.
+            AnalyseEscalation::queue((int) $request->conversation_id);
+
             $autoReply = $this->findFaqAnswer($request->message);
 
             if ($autoReply) {

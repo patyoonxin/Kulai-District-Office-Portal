@@ -1,10 +1,14 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { adminChatAPI } from "../../services/api";
+import { SparklesIcon } from "@heroicons/react/24/outline";
+import { adminChatAPI, escalationAPI } from "../../services/api";
 import { getEcho } from "../../services/echo";
 import useRealtimeChat from "../../hooks/useRealtimeChat";
 import ConnectionBadge from "../../components/Chat/ConnectionBadge";
+import EscalationInsightPanel, { UrgencyBadge } from "../../components/Chat/EscalationInsightPanel";
 
 const t = (_key, fallback) => fallback;
+
+const URGENCY_RANK = { High: 3, Medium: 2, Low: 1 };
 
 /**
  * Admin Live Agent inbox — real-time over WebSocket (Laravel Reverb).
@@ -25,6 +29,17 @@ function AdminRealAgent() {
   const [selectedConversation, setSelectedConversation] = useState(null);
   const [messages, setMessages] = useState([]);
   const [inputValue, setInputValue] = useState("");
+
+  // AI Escalation Intelligence
+  const [sortMode, setSortMode] = useState("latest"); // "latest" | "urgency"
+  const [insightState, setInsightState] = useState({
+    insight: null,
+    transcript: [],
+    loading: false,
+    analysing: false,
+  });
+  const [urgentAlert, setUrgentAlert] = useState(null);
+  const [showInsight, setShowInsight] = useState(() => window.innerWidth >= 1280);
 
   const messagesEndRef = useRef(null);
   const selectedIdRef = useRef(null);
@@ -54,6 +69,7 @@ function AdminRealAgent() {
       unread: msgs.filter(
         (m) => !m.is_read && parseInt(m.sender_id) === parseInt(conv.user_id)
       ).length,
+      insight: conv.insight || null,
     };
   };
 
@@ -106,6 +122,60 @@ function AdminRealAgent() {
   }, [selectedConversation?.id, loadMessages]);
 
   // =========================
+  // AI ESCALATION INSIGHT OF SELECTED CHAT
+  // =========================
+  const analyseNow = useCallback(async (force = false) => {
+    const convId = selectedIdRef.current;
+    if (!convId) return;
+
+    setInsightState((s) => ({ ...s, analysing: true }));
+    try {
+      const data = await escalationAPI.analyseNow(convId, force);
+      if (selectedIdRef.current !== convId) return;
+      setInsightState((s) => ({
+        ...s,
+        insight: data.insight,
+        transcript: data.transcript || [],
+        analysing: false,
+      }));
+    } catch (err) {
+      console.error("AI analysis failed", err);
+      setInsightState((s) => ({ ...s, analysing: false }));
+    }
+  }, []);
+
+  useEffect(() => {
+    const convId = selectedConversation?.id;
+    if (!convId) return;
+
+    let cancelled = false;
+    setInsightState({ insight: null, transcript: [], loading: true, analysing: false });
+
+    escalationAPI
+      .getInsights(convId)
+      .then((data) => {
+        if (cancelled) return;
+        setInsightState({
+          insight: data.insight,
+          transcript: data.transcript || [],
+          loading: false,
+          analysing: false,
+        });
+        // No analysis yet, or new messages since → analyse now. This also
+        // covers the case where the queue worker is not running.
+        if (!data.insight || data.is_stale) analyseNow(false);
+      })
+      .catch((err) => {
+        console.error("Failed to load AI insight", err);
+        if (!cancelled) setInsightState((s) => ({ ...s, loading: false }));
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedConversation?.id, analyseNow]);
+
+  // =========================
   // REAL-TIME: ADMIN INBOX (all conversations)
   // =========================
   useEffect(() => {
@@ -140,6 +210,35 @@ function AdminRealAgent() {
             )
           );
         });
+      })
+      // AI finished (re)analysing a conversation → update badge / panel live.
+      .listen(".escalation.updated", ({ conversation_id, insight }) => {
+        setConversations((prev) => {
+          const before = prev.find((c) => c.id === conversation_id);
+          if (
+            insight?.urgency === "High" &&
+            before?.insight?.urgency !== "High"
+          ) {
+            setUrgentAlert({
+              conversationId: conversation_id,
+              userName: before?.userName || `User #${conversation_id}`,
+              summary: insight.summary,
+            });
+          }
+          return prev.map((c) => (c.id === conversation_id ? { ...c, insight } : c));
+        });
+
+        if (conversation_id === selectedIdRef.current) {
+          setInsightState((s) => ({ ...s, insight, analysing: false }));
+          escalationAPI
+            .getInsights(conversation_id)
+            .then((data) => {
+              if (selectedIdRef.current === conversation_id) {
+                setInsightState((s) => ({ ...s, transcript: data.transcript || [] }));
+              }
+            })
+            .catch(() => {});
+        }
       })
       .error((err) => console.error("admin.chats channel error:", err));
 
@@ -221,20 +320,88 @@ function AdminRealAgent() {
   const lastAdminMessageId = [...messages].reverse().find((m) => m.sender === "admin")?.id;
   const selectedSummary = conversations.find((c) => c.id === selectedConversation?.id);
 
+  // Inbox order: latest activity, or most urgent first (then latest).
+  const visibleConversations =
+    sortMode === "urgency"
+      ? [...conversations].sort(
+          (a, b) =>
+            (URGENCY_RANK[b.insight?.urgency] || 0) - (URGENCY_RANK[a.insight?.urgency] || 0) ||
+            new Date(b.lastAt) - new Date(a.lastAt)
+        )
+      : conversations;
+
+  const openUrgentConversation = () => {
+    const conv = conversations.find((c) => c.id === urgentAlert?.conversationId);
+    if (conv) setSelectedConversation(conv);
+    setUrgentAlert(null);
+  };
+
   return (
-    <div className="flex h-[calc(100vh-105px)] bg-gray-100">
+    <div className="relative flex h-[calc(100vh-105px)] bg-gray-100">
+      {/* URGENT ENQUIRY ALERT (real-time) */}
+      {urgentAlert && (
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 w-[28rem] max-w-[90%] bg-white border border-red-200 shadow-lg rounded-xl p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <UrgencyBadge urgency="High" />
+                <span className="font-semibold text-gray-900">
+                  Urgent enquiry from {urgentAlert.userName}
+                </span>
+              </div>
+              <p className="text-sm text-gray-600 mt-1 line-clamp-2">{urgentAlert.summary}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setUrgentAlert(null)}
+              className="text-gray-400 hover:text-gray-600 text-lg leading-none"
+              aria-label="Dismiss"
+            >
+              ×
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={openUrgentConversation}
+            className="mt-3 text-sm font-medium text-white bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded-lg"
+          >
+            Open chat
+          </button>
+        </div>
+      )}
+
       {/* SIDEBAR */}
       <div className="w-80 bg-white border-r flex flex-col">
-        <div className="p-5 border-b flex items-start justify-between gap-2">
-          <div>
-            <h1 className="text-2xl font-bold">Support Chats</h1>
-            <p className="text-sm text-gray-500">Admin dashboard</p>
+        <div className="p-5 border-b">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h1 className="text-2xl font-bold">Support Chats</h1>
+              <p className="text-sm text-gray-500">Admin dashboard</p>
+            </div>
+            <ConnectionBadge state={connectionState} t={t} />
           </div>
-          <ConnectionBadge state={connectionState} t={t} />
+
+          <div className="mt-3 inline-flex rounded-lg border bg-gray-50 p-0.5 text-xs">
+            {[
+              ["latest", "Latest"],
+              ["urgency", "Most urgent"],
+            ].map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setSortMode(mode)}
+                className={`px-3 py-1 rounded-md ${
+                  sortMode === mode ? "bg-white shadow-sm font-semibold" : "text-gray-500"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto">
-          {conversations.map((conv) => (
+          {visibleConversations.map((conv) => (
             <div
               key={conv.id}
               onClick={() => setSelectedConversation(conv)}
@@ -263,20 +430,48 @@ function AdminRealAgent() {
                   </span>
                 )}
               </div>
+
+              {conv.insight?.urgency && (
+                <div className="flex items-center gap-1.5 mt-2">
+                  <UrgencyBadge urgency={conv.insight.urgency} size="xs" />
+                  <span className="text-[11px] text-gray-500 truncate">
+                    {conv.insight.enquiry_type} · {conv.insight.category}
+                  </span>
+                </div>
+              )}
             </div>
           ))}
         </div>
       </div>
 
       {/* CHAT */}
-      <div className="flex-1 flex flex-col">
+      <div className="flex-1 flex flex-col min-w-0">
         {/* HEADER */}
         <div className="bg-white p-5 border-b">
-          <h2 className="text-xl font-bold">
-            {selectedConversation
-              ? selectedSummary?.userName || `User #${selectedConversation.user_id}`
-              : "Select a chat"}
-          </h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-xl font-bold flex items-center gap-2 min-w-0">
+              <span className="truncate">
+                {selectedConversation
+                  ? selectedSummary?.userName || `User #${selectedConversation.user_id}`
+                  : "Select a chat"}
+              </span>
+              <UrgencyBadge urgency={insightState.insight?.urgency} />
+            </h2>
+            {selectedConversation && (
+              <button
+                type="button"
+                onClick={() => setShowInsight((v) => !v)}
+                className={`text-xs font-medium px-3 py-1.5 rounded-lg border whitespace-nowrap ${
+                  showInsight
+                    ? "bg-indigo-600 text-white border-indigo-600"
+                    : "bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50"
+                }`}
+              >
+                <SparklesIcon className="w-4 h-4 inline -mt-0.5 mr-1" />
+                AI Insight
+              </button>
+            )}
+          </div>
           {selectedConversation && (
             <p className="text-sm text-gray-500 mt-1 flex items-center gap-2">
               <span
@@ -349,6 +544,17 @@ function AdminRealAgent() {
           <button className="bg-blue-600 text-white px-4 rounded-xl">Send</button>
         </form>
       </div>
+
+      {/* AI ESCALATION INTELLIGENCE */}
+      {selectedConversation && showInsight && (
+        <EscalationInsightPanel
+          insight={insightState.insight}
+          transcript={insightState.transcript}
+          loading={insightState.loading}
+          analysing={insightState.analysing}
+          onAnalyse={analyseNow}
+        />
+      )}
     </div>
   );
 }

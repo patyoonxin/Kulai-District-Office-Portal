@@ -1,9 +1,38 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { chatAPI } from "../services/api";
+import { chatAPI, escalationAPI } from "../services/api";
 import { useTranslation } from "../lang/i18n";
 import useRealtimeChat from "../hooks/useRealtimeChat";
 import ConnectionBadge from "../components/Chat/ConnectionBadge";
+
+// ============================================
+// HAND-OFF: send the AI chatbot history (kept in localStorage by
+// ChatbotPage) so the admin's AI summary covers the whole story.
+// ============================================
+async function sendChatbotTranscript(userId, convId) {
+  try {
+    const raw = localStorage.getItem(`chat_cache_${userId}`);
+    if (!raw) return;
+
+    const cached = JSON.parse(raw);
+    if (!cached?.messages || Date.now() > cached.expiry) return;
+
+    const messages = cached.messages
+      .filter((m) => m.text && (m.sender === "user" || m.sender === "bot"))
+      .map((m) => ({
+        sender: m.sender,
+        text: String(m.text),
+        timestamp: m.timestamp ? new Date(m.timestamp).toISOString() : null,
+      }));
+
+    if (!messages.some((m) => m.sender === "user")) return;
+
+    await escalationAPI.sendHandoffTranscript(convId, messages);
+  } catch (err) {
+    // Not critical — the live chat still works without it.
+    console.warn("Chatbot hand-off transcript not sent:", err);
+  }
+}
 
 /**
  * Live Agent Support (user side) — real-time over WebSocket (Laravel Reverb).
@@ -82,6 +111,10 @@ function RealAgent() {
         const res = await chatAPI.createConversation(userId);
         const data = res.data || res;
         setConversationId(data.id);
+
+        // AI Escalation Intelligence: hand the AI chatbot conversation
+        // over to the admin side so it is included in the case summary.
+        sendChatbotTranscript(userId, data.id);
       } catch (error) {
         console.error("Conversation init failed:", error);
       }

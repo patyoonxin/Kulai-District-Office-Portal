@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\ChatConversation;
+use App\Services\EscalationIntelligenceService;
 
 class ChatConversationController extends Controller
 {
@@ -43,11 +44,22 @@ class ChatConversationController extends Controller
     /**
      * Admin: get all conversations
      */
-    public function index()
+    public function index(EscalationIntelligenceService $escalation)
     {
-        return ChatConversation::with(['user', 'messages'])
+        $conversations = ChatConversation::with(['user', 'messages'])
             ->orderBy('updated_at', 'desc')
             ->get();
+
+        // Attach the cached AI escalation insight (category, urgency, summary).
+        $insights = $escalation->getInsights($conversations->pluck('id')->all());
+
+        return $conversations->map(function ($conversation) use ($insights) {
+            $insight = $insights[$conversation->id] ?? null;
+            unset($insight['fingerprint']);
+            $conversation->setAttribute('insight', $insight);
+
+            return $conversation;
+        });
     }
 
     /**
