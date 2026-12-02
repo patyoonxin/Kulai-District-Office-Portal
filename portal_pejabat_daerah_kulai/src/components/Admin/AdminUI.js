@@ -41,6 +41,57 @@ export function StatusBadge({ status }) {
   return <Badge variant={variant}>{label}</Badge>;
 }
 
+/* ── UrgencyBadge (ADP2 V2, admin-only) ──────────────────
+ * Colour + icon + text so the level is distinguishable without colour alone.
+ */
+export const URGENCY_STYLES = {
+  High:   { background: '#fee2e2', color: '#b91c1c', border: '#fecaca' },
+  Medium: { background: '#fef3c7', color: '#92400e', border: '#fde68a' },
+  Low:    { background: '#ecfdf5', color: '#047857', border: '#a7f3d0' },
+};
+
+export function UrgencyIcon({ level, size = 11 }) {
+  const common = { width: size, height: size, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true };
+  if (level === 'High') {
+    return (
+      <svg {...common}>
+        <path d="M8 1.5L15 14H1L8 1.5z" fill="currentColor" />
+        <path d="M8 6v3.5M8 11.5v.5" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (level === 'Low') {
+    return (
+      <svg {...common}>
+        <path d="M3.5 6l4.5 4.5L12.5 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <rect x="2.5" y="6.5" width="11" height="3" rx="1.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function UrgencyBadge({ level, label }) {
+  const s = URGENCY_STYLES[level] || URGENCY_STYLES.Medium;
+  return (
+    <span
+      title={label || level}
+      style={{
+        display: 'inline-flex', alignItems: 'center', gap: 4,
+        padding: '2px 8px', borderRadius: 10,
+        fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap',
+        background: s.background, color: s.color, border: `1px solid ${s.border}`,
+      }}
+    >
+      <UrgencyIcon level={level} />
+      {label || level || '-'}
+    </span>
+  );
+}
+
 /* ── MetricCard ──────────────────────────────────────── */
 export function MetricCard({ label, value, sub, subColor, accentColor }) {
   const colorMap = { up: '#15803d', down: '#dc2626', neu: '#9ca3af' };

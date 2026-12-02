@@ -75,6 +75,40 @@ export const authAPI = {
 // ============================================
 // Base URL for the Laravel API server
 const API_BASE_URL = 'http://127.0.0.1:8000/api';
+const BACKEND_ORIGIN = 'http://127.0.0.1:8000';
+
+/** Turn a relative "/storage/..." path from Laravel into a full URL. */
+const toAbsoluteUrl = (url) =>
+  !url ? null : (url.startsWith('http') ? url : `${BACKEND_ORIGIN}${url}`);
+
+/**
+ * Headers for authenticated requests. The Sanctum token is saved by the
+ * existing login flow (localStorage 'authToken').
+ */
+const authHeaders = (extra = {}) => {
+  const token = localStorage.getItem('authToken');
+  return {
+    Accept: 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...extra,
+  };
+};
+
+/**
+ * Build a readable error from a Laravel JSON error response, preferring the
+ * first validation message so the UI can show exactly what went wrong.
+ */
+const apiError = (data, fallback, status) => {
+  const firstFieldError = data?.errors ? Object.values(data.errors).flat()[0] : null;
+  const err = new Error(firstFieldError || data?.message || fallback);
+  err.status = status;
+  return err;
+};
+
+/** Parse JSON safely (some error pages are not JSON). */
+const readJson = async (res) => {
+  try { return await res.json(); } catch { return {}; }
+};
 
 /**
  * Normalize a complaint row from the backend into the shape the UI expects.
@@ -98,7 +132,11 @@ const normalizeComplaint = (c) => {
 
   // The backend returns `responses` as an array of { id, admin_id, message, created_at, admin: { name, ... } }
   // Pass it through so UI components can render the full thread.
-  const responses = Array.isArray(c.responses) ? c.responses : [];
+  // ADP2 V2: each response may carry admin resolution photos ({ id, url, original_name })
+  const responses = (Array.isArray(c.responses) ? c.responses : []).map((r) => ({
+    ...r,
+    photos: (Array.isArray(r.photos) ? r.photos : []).map((p) => ({ ...p, url: toAbsoluteUrl(p.url) })),
+  }));
   // Build a single concatenated string for the legacy `conclusion` field used by the user modal.
   const latestResponse = responses.length > 0 ? responses[responses.length - 1].message : (c.admin_response || null);
 
@@ -229,6 +267,8 @@ export const complaintAPI = {
     if (filters.status) params.append('status', statusMap[filters.status] || filters.status);
     if (filters.category) params.append('category', filters.category);
     if (filters.user_name) params.append('user_name', filters.user_name);
+    if (filters.priority) params.append('priority', filters.priority);
+    if (filters.sort) params.append('sort', filters.sort);
     params.append('page', filters.page || 1);
 
     const res = await fetch(`${API_BASE_URL}/admin/complaints/search?${params.toString()}`, {
@@ -256,8 +296,11 @@ export const complaintAPI = {
     const params = new URLSearchParams({ page });
     if (filters.startDate) params.append('start_date', filters.startDate);
     if (filters.endDate)   params.append('end_date',   filters.endDate);
+    // ADP2 V2: urgency filter (High|Medium|Low) and sort (newest|oldest|urgency)
+    if (filters.priority)  params.append('priority',   filters.priority);
+    if (filters.sort)      params.append('sort',       filters.sort);
     const res = await fetch(`${API_BASE_URL}/admin/complaints?${params.toString()}`, {
-      headers: { Accept: 'application/json' },
+      headers: authHeaders(),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data?.message || 'Failed to load complaints');
@@ -277,25 +320,23 @@ export const complaintAPI = {
   /**
    * Admin: submit a response to a specific complaint.
    */
-  respondToComplaint: async (complaintId, response) => {
+  respondToComplaint: async (complaintId, response, photos = []) => {
     /*
-     * The backend records who authored each response.
-     * We use the currently logged-in admin (stored in localStorage by the
-     * existing auth flow) as the `admin_id`.
+     * The backend records the authenticated admin (Sanctum token) as the
+     * author. ADP2 V2: optional resolution photos are sent as photos[].
      */
-    const adminId = localStorage.getItem('userId') || 1;
+    const payload = new FormData();
+    payload.append('admin_response', response);
+    photos.forEach((file) => payload.append('photos[]', file));
 
     const res = await fetch(`${API_BASE_URL}/admin/complaints/${complaintId}/respond`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify({ admin_response: response, admin_id: adminId }),
+      headers: authHeaders(), // no Content-Type: browser sets the multipart boundary
+      body: payload,
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data?.message || 'Failed to submit response');
-    return { data: data.complaint ? normalizeComplaint(data.complaint) : data };
+    const data = await readJson(res);
+    if (!res.ok) throw apiError(data, 'Failed to submit response', res.status);
+    return { data: data.complaint ? normalizeComplaint(data.complaint) : data, duplicate: !!data.duplicate };
   },
 
   /**
@@ -303,7 +344,7 @@ export const complaintAPI = {
    */
   getComplaintByIdAdmin: async (complaintId) => {
     const res = await fetch(`${API_BASE_URL}/admin/complaints/${complaintId}`, {
-      headers: { Accept: 'application/json' },
+      headers: authHeaders(),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data?.message || 'Failed to load complaint');
@@ -326,15 +367,78 @@ export const complaintAPI = {
 
     const res = await fetch(`${API_BASE_URL}/admin/complaints/${complaintId}/status`, {
       method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ status: mapped }),
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data?.message || 'Failed to update status');
+    const data = await readJson(res);
+    // 422 when marking Resolved without resolution photo evidence
+    if (!res.ok) throw apiError(data, 'Failed to update status', res.status);
     return { data: normalizeComplaint(data.complaint || data) };
+  },
+
+  /**
+   * ADP2 V2 — Admin: manually override the urgency level (High | Medium | Low).
+   */
+  updateComplaintPriority: async (complaintId, priority) => {
+    const res = await fetch(`${API_BASE_URL}/admin/complaints/${complaintId}/priority`, {
+      method: 'PATCH',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ priority }),
+    });
+    const data = await readJson(res);
+    if (!res.ok) throw apiError(data, 'Failed to update urgency level', res.status);
+    return { data: normalizeComplaint(data.complaint || data) };
+  },
+
+  /**
+   * ADP2 V2 — UC035: ask Gemini (via the backend) for a draft reply.
+   * Nothing is saved or sent; the admin reviews and submits manually.
+   * @param {'en'|'ms'} lang
+   */
+  suggestReply: async (complaintId, lang = 'en') => {
+    const res = await fetch(`${API_BASE_URL}/admin/complaints/${complaintId}/suggest-reply`, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ lang }),
+    });
+    const data = await readJson(res);
+    if (!res.ok) throw apiError(data, 'AI draft service unavailable', res.status);
+    return { data };
+  },
+};
+
+// ============================================
+// ADP2 V2 — IN-APP NOTIFICATIONS (UC034)
+// ============================================
+export const notificationAPI = {
+  /** Latest notifications + unread counter for the logged-in user. */
+  list: async (limit = 20) => {
+    const res = await fetch(`${API_BASE_URL}/notifications?limit=${limit}`, {
+      headers: authHeaders(),
+    });
+    const data = await readJson(res);
+    if (!res.ok) throw apiError(data, 'Failed to load notifications', res.status);
+    return { data };
+  },
+
+  markAsRead: async (notificationId) => {
+    const res = await fetch(`${API_BASE_URL}/notifications/${notificationId}/read`, {
+      method: 'PATCH',
+      headers: authHeaders(),
+    });
+    const data = await readJson(res);
+    if (!res.ok) throw apiError(data, 'Failed to update notification', res.status);
+    return { data };
+  },
+
+  markAllAsRead: async () => {
+    const res = await fetch(`${API_BASE_URL}/notifications/read-all`, {
+      method: 'PATCH',
+      headers: authHeaders(),
+    });
+    const data = await readJson(res);
+    if (!res.ok) throw apiError(data, 'Failed to update notifications', res.status);
+    return { data };
   },
 };
 
@@ -501,35 +605,29 @@ export const categoryAPI = {
   createCategory: async (categoryData) => {
     const res = await fetch(`${API_BASE_URL}/admin/complaint-categories`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(categoryData),
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data?.message || 'Failed to create category');
+    const data = await readJson(res);
+    if (!res.ok) throw apiError(data, 'Failed to create category', res.status);
     return { data };
   },
 
   updateCategory: async (id, categoryData) => {
     const res = await fetch(`${API_BASE_URL}/admin/complaint-categories/${id}`, {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(categoryData),
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data?.message || 'Failed to update category');
+    const data = await readJson(res);
+    if (!res.ok) throw apiError(data, 'Failed to update category', res.status);
     return { data };
   },
 
   deleteCategory: async (id) => {
     const res = await fetch(`${API_BASE_URL}/admin/complaint-categories/${id}`, {
       method: 'DELETE',
-      headers: { Accept: 'application/json' },
+      headers: authHeaders(),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data?.message || 'Failed to delete category');
