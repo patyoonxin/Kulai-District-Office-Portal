@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Represents a single admin reply on a complaint thread.
@@ -41,5 +42,13 @@ class ComplaintResponse extends Model
     public function admin(): BelongsTo
     {
         return $this->belongsTo(User::class, 'admin_id');
+    }
+
+    /**
+     * ADP2 V2 — resolution evidence photos uploaded by the admin with this response.
+     */
+    public function photos(): HasMany
+    {
+        return $this->hasMany(ComplaintResponsePhoto::class);
     }
 }
