@@ -7,6 +7,8 @@ use App\Models\ChatMessage;
 use App\Models\ChatConversation;
 use App\Models\Faq;
 use App\Models\User;
+use App\Events\ChatMessageSent;
+use App\Events\ChatMessagesRead;
 
 class ChatMessageController extends Controller
 {
@@ -37,6 +39,9 @@ class ChatMessageController extends Controller
         ChatConversation::where('id', $request->conversation_id)
             ->update(['updated_at' => now()]);
 
+        // Real-time: push the new message to everyone in the conversation
+        $this->broadcastSafely(new ChatMessageSent($message));
+
         // ── Auto-reply: check if sender is a regular user ─────────────────────
         $sender = User::find($request->sender_id);
         $autoReply = null;
@@ -58,13 +63,16 @@ class ChatMessageController extends Controller
 
                     ChatConversation::where('id', $request->conversation_id)
                         ->update(['updated_at' => now()]);
+
+                    // Real-time: push the FAQ auto-reply as well
+                    $this->broadcastSafely(new ChatMessageSent($replyMessage));
                 }
             }
         }
 
         return response()->json([
             'message' => 'Message sent',
-            'data' => $message,
+            'data' => $message->load('sender:id,name,role'),
             'auto_reply' => $autoReply ? [
                 'triggered' => true,
                 'answer' => $autoReply,
@@ -128,14 +136,43 @@ class ChatMessageController extends Controller
 
     /**
      * Mark messages as read (admin or user view).
+     *
+     * Optional `reader_id`: only messages sent by the OTHER party are marked,
+     * and a read receipt is pushed over WebSocket.
      */
-    public function markAsRead($conversationId)
+    public function markAsRead(Request $request, $conversationId)
     {
-        ChatMessage::where('conversation_id', $conversationId)
-            ->update(['is_read' => true]);
+        $readerId = $request->input('reader_id');
+
+        $query = ChatMessage::where('conversation_id', $conversationId)
+            ->where('is_read', false);
+
+        if ($readerId) {
+            $query->where('sender_id', '!=', $readerId);
+        }
+
+        $updated = $query->update(['is_read' => true]);
+
+        if ($updated > 0 && $readerId) {
+            $this->broadcastSafely(new ChatMessagesRead((int) $conversationId, (int) $readerId));
+        }
 
         return response()->json([
             'message' => 'Messages marked as read'
         ]);
+    }
+
+    /**
+     * Broadcast an event without breaking the HTTP request when the
+     * WebSocket server (php artisan reverb:start) is not running.
+     * The message is already saved, so clients still get it on next load.
+     */
+    private function broadcastSafely(object $event): void
+    {
+        try {
+            broadcast($event);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 }

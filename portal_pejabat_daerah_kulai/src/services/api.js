@@ -594,6 +594,19 @@ export const chatAPI = {
     return res.json();
   },
 
+  // mark the other party's messages as read (triggers a real-time read receipt)
+  markAsRead: async (conversationId, readerId) => {
+    const res = await fetch(
+      `http://127.0.0.1:8000/api/messages/${conversationId}/read`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ reader_id: readerId }),
+      }
+    );
+    return res.json();
+  },
+
   // check if user has sent any messages
   checkUserHasConversation: async (userId) => {
     const res = await fetch(
@@ -639,4 +652,8 @@ export const adminChatAPI = {
 
     return res.json();
   },
+
+  // mark the user's messages as read (triggers a real-time read receipt)
+  markAsRead: (conversationId, readerId) =>
+    chatAPI.markAsRead(conversationId, readerId),
 };

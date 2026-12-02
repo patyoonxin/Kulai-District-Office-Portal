@@ -1,33 +1,65 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { chatAPI } from "../services/api";
 import { useTranslation } from "../lang/i18n";
+import useRealtimeChat from "../hooks/useRealtimeChat";
+import ConnectionBadge from "../components/Chat/ConnectionBadge";
 
+/**
+ * Live Agent Support (user side) — real-time over WebSocket (Laravel Reverb).
+ * Replaces the previous 10-second polling.
+ */
 function RealAgent() {
   const navigate = useNavigate();
   const { t } = useTranslation();
 
-  // ============================================
-  // GET REAL USER ID
-  // ============================================
   const userId = localStorage.getItem("userId");
+  const currentUser = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem("user")) || { id: userId };
+    } catch {
+      return { id: userId };
+    }
+  }, [userId]);
 
   const [conversationId, setConversationId] = useState(null);
-
   const [inputValue, setInputValue] = useState("");
-
-  const [messages, setMessages] = useState([
-    {
-      id: 1,
-      text: t('hello-how-support', 'Hello! 👋 Welcome to Portal Support.'),
-      sender: "agent",
-      senderName: "Admin Support",
-      timestamp: new Date(),
-    },
-  ]);
+  const [messages, setMessages] = useState([]);
 
   const messagesEndRef = useRef(null);
-  const isLoadingRef = useRef(false);
+
+  const welcomeMessage = {
+    id: "welcome",
+    text: t("hello-how-support", "Hello! 👋 Welcome to Portal Support."),
+    sender: "agent",
+    senderName: t("admin-support", "Admin Support"),
+    timestamp: new Date(),
+  };
+
+  // ============================================
+  // FORMAT A MESSAGE FROM API / WEBSOCKET
+  // ============================================
+  const formatMessage = useCallback(
+    (msg) => {
+      const mine = parseInt(msg.sender_id) === parseInt(userId);
+      return {
+        id: msg.id,
+        text: msg.message,
+        sender: mine ? "user" : "agent",
+        senderName: mine ? t("you", "You") : t("admin-support", "Admin Support"),
+        timestamp: new Date(msg.created_at),
+        isRead: !!msg.is_read,
+      };
+    },
+    [userId, t]
+  );
+
+  // Append a message once (the sender gets it from both HTTP and WebSocket).
+  const upsertMessage = useCallback((formatted) => {
+    setMessages((prev) =>
+      prev.some((m) => m.id === formatted.id) ? prev : [...prev, formatted]
+    );
+  }, []);
 
   // ============================================
   // REDIRECT IF NOT LOGIN
@@ -48,10 +80,7 @@ function RealAgent() {
     const init = async () => {
       try {
         const res = await chatAPI.createConversation(userId);
-
-        // support both {data:{}} and direct response
         const data = res.data || res;
-
         setConversationId(data.id);
       } catch (error) {
         console.error("Conversation init failed:", error);
@@ -62,63 +91,56 @@ function RealAgent() {
   }, [userId]);
 
   // ============================================
-  // LOAD MESSAGES (POLLING)
+  // LOAD HISTORY (once, and again after a reconnect)
   // ============================================
-  useEffect(() => {
+  const loadMessages = useCallback(async () => {
     if (!conversationId) return;
-
-    loadMessages(conversationId);
-
-    const interval = setInterval(() => {
-      loadMessages(conversationId);
-    }, 10000); // 10 seconds polling
-
-    return () => clearInterval(interval);
-  }, [conversationId]);
-
-  // ============================================
-  // LOAD MESSAGES
-  // ============================================
-  const loadMessages = async (convId) => {
-    if (isLoadingRef.current) return;
-
     try {
-      isLoadingRef.current = true;
-
-      const res = await chatAPI.getMessages(convId);
-
+      const res = await chatAPI.getMessages(conversationId);
       const data = res.data || res;
-
-      const formatted = data.map((msg) => ({
-        id: msg.id,
-        text: msg.message,
-        sender:
-          parseInt(msg.sender_id) === parseInt(userId)
-            ? "user"
-            : "agent",
-        senderName:
-          parseInt(msg.sender_id) === parseInt(userId)
-            ? t("you", "You")
-            : t("admin-support", "Admin Support"),
-        timestamp: new Date(msg.created_at),
-      }));
-
-      setMessages(formatted);
+      setMessages(data.map(formatMessage));
+      chatAPI.markAsRead(conversationId, userId).catch(() => {});
     } catch (err) {
       console.error("Load messages failed:", err);
-    } finally {
-      isLoadingRef.current = false;
     }
-  };
+  }, [conversationId, formatMessage, userId]);
+
+  useEffect(() => {
+    loadMessages();
+  }, [loadMessages]);
+
+  // ============================================
+  // REAL-TIME (WebSocket)
+  // ============================================
+  const { connectionState, others, typingUser, notifyTyping } = useRealtimeChat(
+    conversationId,
+    currentUser,
+    {
+      onMessage: (msg) => {
+        upsertMessage(formatMessage(msg));
+        // Admin replied while the user is looking at the chat → mark as seen.
+        if (parseInt(msg.sender_id) !== parseInt(userId)) {
+          chatAPI.markAsRead(conversationId, userId).catch(() => {});
+        }
+      },
+      onRead: (e) => {
+        if (parseInt(e.reader_id) === parseInt(userId)) return;
+        setMessages((prev) =>
+          prev.map((m) => (m.sender === "user" ? { ...m, isRead: true } : m))
+        );
+      },
+      onReconnect: loadMessages,
+    }
+  );
+
+  const agentOnline = others.some((m) => m.role === "admin");
 
   // ============================================
   // AUTO SCROLL
   // ============================================
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({
-      behavior: "smooth",
-    });
-  }, [messages]);
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, typingUser]);
 
   // ============================================
   // SEND MESSAGE
@@ -129,44 +151,56 @@ function RealAgent() {
     if (!inputValue.trim() || !conversationId) return;
 
     const text = inputValue;
-
     setInputValue("");
+    notifyTyping(false);
 
     try {
-      // send message
-      await chatAPI.sendMessage(
-        conversationId,
-        userId,
-        text
-      );
-
-      // immediate refresh
-      await loadMessages(conversationId);
+      const res = await chatAPI.sendMessage(conversationId, userId, text);
+      if (res?.data?.id) upsertMessage(formatMessage(res.data));
+      // Auto-replies and admin replies arrive through the WebSocket.
     } catch (error) {
       console.error("Send failed:", error);
+      setInputValue(text);
     }
   };
+
+  const handleInputChange = (e) => {
+    setInputValue(e.target.value);
+    notifyTyping(e.target.value.length > 0);
+  };
+
+  const lastOwnMessageId = [...messages].reverse().find((m) => m.sender === "user")?.id;
+  const displayMessages = [welcomeMessage, ...messages];
 
   return (
     <div className="h-[calc(100vh-76px)] flex flex-col bg-gray-50">
 
       {/* HEADER */}
-      <div className="bg-white border-b border-gray-200 shadow-sm p-5">
-        <h1 className="text-2xl font-bold text-gray-900">
-          {t('live-agent-support', 'Live Agent Support')}
-        </h1>
+      <div className="bg-white border-b border-gray-200 shadow-sm p-5 flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">
+            {t("live-agent-support", "Live Agent Support")}
+          </h1>
 
-        <p className="text-sm text-gray-500 mt-1">
-          {t('connected-with-admin-support', 'Connected with admin support')}
-        </p>
+          <p className="text-sm text-gray-500 mt-1 flex items-center gap-2">
+            <span
+              className={`inline-block w-2 h-2 rounded-full ${
+                agentOnline ? "bg-green-500" : "bg-gray-400"
+              }`}
+            />
+            {agentOnline
+              ? t("agent-online", "An admin is online in this chat")
+              : t("connected-with-admin-support", "Connected with admin support")}
+          </p>
+        </div>
+
+        <ConnectionBadge state={connectionState} t={t} />
       </div>
 
       {/* CHAT */}
       <div className="flex-1 overflow-y-auto p-6 space-y-4">
-        {messages.map((message) => {
-          const time = new Date(
-            message.timestamp
-          ).toLocaleTimeString("en-MY", {
+        {displayMessages.map((message) => {
+          const time = new Date(message.timestamp).toLocaleTimeString("en-MY", {
             hour: "2-digit",
             minute: "2-digit",
           });
@@ -175,9 +209,7 @@ function RealAgent() {
             <div
               key={message.id}
               className={`flex ${
-                message.sender === "user"
-                  ? "justify-end"
-                  : "justify-start"
+                message.sender === "user" ? "justify-end" : "justify-start"
               }`}
             >
               <div
@@ -191,17 +223,26 @@ function RealAgent() {
                   {message.senderName}
                 </div>
 
-                <div className="text-sm">
-                  {message.text}
-                </div>
+                <div className="text-sm whitespace-pre-wrap break-words">{message.text}</div>
 
                 <span className="text-xs block mt-1 opacity-70">
                   {time}
+                  {message.id === lastOwnMessageId && message.isRead && (
+                    <> · {t("seen", "Seen")}</>
+                  )}
                 </span>
               </div>
             </div>
           );
         })}
+
+        {typingUser && (
+          <div className="flex justify-start">
+            <div className="bg-white border border-gray-200 px-4 py-2 rounded-2xl rounded-bl-none text-sm text-gray-500 italic">
+              {t("admin-support", "Admin Support")} {t("is-typing", "is typing…")}
+            </div>
+          </div>
+        )}
 
         <div ref={messagesEndRef} />
       </div>
@@ -214,11 +255,10 @@ function RealAgent() {
         <input
           type="text"
           value={inputValue}
-          onChange={(e) =>
-            setInputValue(e.target.value)
-          }
+          onChange={handleInputChange}
+          onBlur={() => notifyTyping(false)}
           className="flex-1 border border-gray-300 p-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-           placeholder={t("type-your-message", "Type your message here...")}
+          placeholder={t("type-your-message", "Type your message here...")}
         />
 
         <button

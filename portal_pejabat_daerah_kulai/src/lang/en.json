@@ -206,5 +206,12 @@
   "official-portal": "Official Portal",
   "official-portal-subtitle": "Serving wholeheartedly for your convenience",
   "contact-us": "Contact",
-  "contact-hours": "Monday - Friday, 08:00 - 17:00"
+  "contact-hours": "Monday - Friday, 08:00 - 17:00",
+
+  "agent-online": "An admin is online in this chat",
+  "is-typing": "is typing…",
+  "seen": "Seen",
+  "realtime-live": "Live",
+  "realtime-connecting": "Connecting…",
+  "realtime-offline": "Offline"
 }

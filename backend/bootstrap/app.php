@@ -12,6 +12,18 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
 
+    /*
+    |--------------------------------------------------------------------------
+    | Real-time broadcasting (Laravel Reverb)
+    |--------------------------------------------------------------------------
+    | Registers POST /api/broadcasting/auth. The React app authenticates
+    | private WebSocket channels with its Sanctum bearer token.
+    */
+    ->withBroadcasting(
+        __DIR__.'/../routes/channels.php',
+        ['prefix' => 'api', 'middleware' => ['api', 'auth:sanctum']],
+    )
+
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(\App\Http\Middleware\CorsMiddleware::class);
 

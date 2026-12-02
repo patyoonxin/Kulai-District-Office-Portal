@@ -234,5 +234,12 @@
   "official-portal": "Portal Rasmi",
   "official-portal-subtitle": "Berkhidmat sepenuh hati untuk keselesaan anda",
   "contact-us": "Hubungi",
-  "contact-hours": "Isnin - Jumaat, 08:00 - 17:00"
+  "contact-hours": "Isnin - Jumaat, 08:00 - 17:00",
+
+  "agent-online": "Pentadbir sedang dalam talian",
+  "is-typing": "sedang menaip…",
+  "seen": "Dilihat",
+  "realtime-live": "Langsung",
+  "realtime-connecting": "Menyambung…",
+  "realtime-offline": "Luar talian"
 }
