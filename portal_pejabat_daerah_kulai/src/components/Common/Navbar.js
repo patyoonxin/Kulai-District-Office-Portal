@@ -3,12 +3,31 @@ import { Link, useNavigate } from "react-router-dom";
 import logo from "../../image/logo.png";
 import { LanguageSwitcher, useTranslation } from "../../lang/i18n";
 import { chatAPI } from "../../services/api";
+import NotificationBell from "./NotificationBell";
+
+/* Tailwind's md breakpoint — used so only one bell instance is mounted. */
+const DESKTOP_QUERY = "(min-width: 768px)";
 
 function Navbar({ user, setUser }) {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [hasConversation, setHasConversation] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(
+    () => window.matchMedia?.(DESKTOP_QUERY)?.matches ?? true,
+  );
+
+  useEffect(() => {
+    const mql = window.matchMedia?.(DESKTOP_QUERY);
+    if (!mql) return undefined;
+    const onChange = (e) => setIsDesktop(e.matches);
+    mql.addEventListener ? mql.addEventListener("change", onChange) : mql.addListener(onChange);
+    return () =>
+      mql.removeEventListener ? mql.removeEventListener("change", onChange) : mql.removeListener(onChange);
+  }, []);
+
+  // ADP2 V2 — complaint notification bell for logged-in residents (not admins)
+  const showBell = !!user && user.role !== "admin";
 
   // Fetch user messages to check if button should be visible
   useEffect(() => {
@@ -94,6 +113,8 @@ function Navbar({ user, setUser }) {
                 {t("profile", "Profile")}
               </Link>
 
+              {showBell && isDesktop && <NotificationBell />}
+
               <LanguageSwitcher style={{ marginLeft: 8 }} />
               <button
                 onClick={handleLogout}
@@ -118,9 +139,11 @@ function Navbar({ user, setUser }) {
           )}
         </div>
 
-        {/* Mobile Menu Button */}
+        {/* Mobile: notification bell + menu button */}
+        <div className="md:hidden flex items-center gap-1">
+        {showBell && !isDesktop && <NotificationBell />}
         <button
-          className="md:hidden p-2 hover:bg-gray-100 rounded-lg transition-colors"
+          className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
         >
           <svg
@@ -137,6 +160,7 @@ function Navbar({ user, setUser }) {
             />
           </svg>
         </button>
+        </div>
       </div>
 
       {/* Mobile Menu */}
