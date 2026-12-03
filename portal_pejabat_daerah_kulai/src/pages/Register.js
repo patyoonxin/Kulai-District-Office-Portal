@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { authAPI } from '../services/api';
 import { StarIcon } from "@heroicons/react/24/solid";
+import PasswordInput from '../components/Common/PasswordInput';
 
 function Register() {
   const [formData, setFormData] = useState({
@@ -127,12 +128,11 @@ function Register() {
                 required
               />
             </div>
-            
+
             {/* Password */}
             <div className="form-group">
               <label className="form-label">Password</label>
-              <input
-                type="password"
+              <PasswordInput
                 name="password"
                 value={formData.password}
                 onChange={handleChange}
@@ -145,8 +145,7 @@ function Register() {
             {/* Confirm Password */}
             <div className="form-group">
               <label className="form-label">Confirm Password</label>
-              <input
-                type="password"
+              <PasswordInput
                 name="password_confirmation"
                 value={formData.password_confirmation}
                 onChange={handleChange}

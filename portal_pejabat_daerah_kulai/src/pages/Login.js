@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { authAPI } from '../services/api';
 import { HomeIcon } from "@heroicons/react/24/solid";
+import PasswordInput from '../components/Common/PasswordInput';
 
 function Login({ setUser }) {
   const [isAdmin, setIsAdmin]   = useState(false);
@@ -105,8 +106,7 @@ function Login({ setUser }) {
             {/* Password */}
             <div className="form-group">
               <label className="form-label">Password</label>
-              <input
-                type="password"
+              <PasswordInput
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="form-input"
