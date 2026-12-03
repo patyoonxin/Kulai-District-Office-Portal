@@ -55,7 +55,7 @@ class AdminUserController extends Controller
     ]);
 
     $validated['password'] = bcrypt($validated['password']);
-    $validated['phone_verified'] = 1; 
+    $validated['email_verified_at'] = now(); 
 
     $user = User::create($validated);
 

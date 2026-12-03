@@ -10,8 +10,7 @@
         "doctrine/dbal": "^4.4",
         "laravel/framework": "^13.7",
         "laravel/sanctum": "^4.3",
-        "laravel/tinker": "^3.0",
-        "twilio/sdk": "^8.11"
+        "laravel/tinker": "^3.0"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

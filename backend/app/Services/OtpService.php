@@ -3,93 +3,54 @@
 namespace App\Services;
 
 use App\Models\Otp;
-use Carbon\Carbon;
-use Twilio\Rest\Client;
+use Illuminate\Support\Facades\Mail;
 
 class OtpService
 {
-    protected $client;
-    protected $from;
-
-    public function __construct()
+    // Generate OTP and send to email
+    public function generateOtp($email)
     {
-        $this->client = new Client(
-            env('TWILIO_SID'),
-            env('TWILIO_TOKEN')
+        $otp = random_int(100000, 999999);
+
+        Otp::updateOrCreate(
+            ['email' => $email],
+            ['otp' => $otp, 'expires_at' => now()->addMinutes(5)]
         );
 
-        $this->from = env('TWILIO_FROM');
+        $this->sendEmail($email, $otp);
+
+        return $otp;
     }
 
-    // 🔹 Generate OTP
-    public function generateOtp($phone)
+    // Send OTP via SMTP
+    public function sendEmail($email, $otp)
     {
-    $otp = rand(100000, 999999);
-
-    Otp::updateOrCreate(
-        ['phone_number' => $phone],
-        [
-            'otp' => $otp,
-            'expires_at' => Carbon::now()->addMinutes(5)
-        ]
-    );
-
-    $this->sendSms($phone, "Your OTP code is: $otp");
-
-    logger("OTP for $phone is $otp");
-
-    return $otp;
+        try {
+            Mail::raw(
+                "Your verification code is: $otp\n\nThis code expires in 5 minutes. Do not share it with anyone.",
+                fn ($m) => $m->to($email)->subject('Your OTP Code - Portal Pejabat Daerah Kulai')
+            );
+            return true;
+        } catch (\Exception $e) {
+            logger('Mail Error: ' . $e->getMessage());
+            return false;
+        }
     }
-    // 🔹 Send SMS
-    public function sendSms($to, $message)
-{
-    try {
-        logger("Sending SMS to $to: $message");
 
-        return $this->client->messages->create($to, [
-            'from' => $this->from,
-            'body' => $message
-        ]);
-
-    } catch (\Exception $e) {
-        logger("Twilio Error: " . $e->getMessage());
-
-        // ❗ prevent crash
-        return false;
-    }
-}
-
-    // 🔹 Verify OTP
-    public function verifyOtp($phone, $otp)
+    // Verify OTP
+    public function verifyOtp($email, $otp)
     {
-        $phone = $this->formatPhone($phone);
+        $record = Otp::where('email', $email)->first();
 
-        $record = Otp::where('phone_number', $phone)->first();
-
-        if (!$record) {
-            return false;
-        }
-
-        if ($record->otp != $otp) {
-            return false;
-        }
-
-        if (now()->greaterThan($record->expires_at)) {
-            return false;
-        }
-
-        return true;
+        return $record
+            && $record->otp == $otp
+            && now()->lessThanOrEqualTo($record->expires_at);
     }
 
-    // 🔹 Format phone (Malaysia)
+    // Format phone (still used for login)
     public function formatPhone($phone)
     {
         $phone = trim($phone);
-
-        if (str_starts_with($phone, '0')) {
-            $phone = '+60' . substr($phone, 1);
-        }
-
-        return $phone;
+        return str_starts_with($phone, '0') ? '+60' . substr($phone, 1) : $phone;
     }
 }

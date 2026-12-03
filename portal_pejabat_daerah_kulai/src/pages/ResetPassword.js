@@ -5,7 +5,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 export default function ResetPassword() {
   const location = useLocation();
   const navigate = useNavigate();
-  const phone = location.state?.phone_number;
+  const email = location.state?.email; // Retrieve the email from the location state
 
   const [otp, setOtp] = useState("");
   const [password, setPassword] = useState("");
@@ -17,7 +17,7 @@ export default function ResetPassword() {
     setError("");
     try {
       await axios.post("http://127.0.0.1:8000/api/auth/forgot-password/reset", {
-        phone_number: phone,
+        email,
         otp,
         password
       });
@@ -37,7 +37,7 @@ export default function ResetPassword() {
         <div className="text-center mb-8 slide-in-left">
           <div className="text-4xl mb-4">🔐</div>
           <h1 className="text-3xl font-bold text-gray-900 mb-2">Reset Password</h1>
-          <p className="text-gray-600">Enter the OTP sent to <strong>{phone}</strong></p>
+          <p className="text-gray-600">Enter the OTP sent to <strong>{email}</strong></p>
         </div>
 
         {/* Card */}

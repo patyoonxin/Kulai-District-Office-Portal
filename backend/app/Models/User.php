@@ -23,8 +23,9 @@ class User extends Authenticatable
     protected $fillable = [
     'name',
     'phone_number',
+    'email',
     'password',
-    'phone_verified'
+    'email_verified_at'
     ];
 
     protected $hidden = [

@@ -16,60 +16,44 @@ class ForgotPasswordController extends Controller
         $this->otpService = $otpService;
     }
 
-    // ============================================
     // SEND OTP
-    // ============================================
     public function sendOtp(Request $request)
     {
         $request->validate([
-            'phone_number' => 'required'
+            'email' => 'required|email'
         ]);
 
-        // format phone consistently
-        $phone = $this->otpService->formatPhone($request->phone_number);
-
-        // check if user exists
-        $user = User::where('phone_number', $phone)->first();
+        $user = User::where('email', $request->email)->first();
 
         if (!$user) {
             return response()->json([
-                'message' => 'Phone number not registered'
+                'message' => 'Email not registered'
             ], 404);
         }
 
-        // generate OTP
-        $this->otpService->generateOtp($phone);
+        $this->otpService->generateOtp($request->email);
 
         return response()->json([
-            'message' => 'OTP sent successfully'
+            'message' => 'OTP sent to your email'
         ]);
     }
 
-    // ============================================
     // RESET PASSWORD
-    // ============================================
     public function resetPassword(Request $request)
     {
         $request->validate([
-            'phone_number' => 'required',
+            'email' => 'required|email',
             'otp' => 'required',
             'password' => 'required|min:6'
         ]);
 
-        // format phone consistently
-        $phone = $this->otpService->formatPhone($request->phone_number);
-
-        // verify OTP
-        $isValid = $this->otpService->verifyOtp($phone, $request->otp);
-
-        if (!$isValid) {
+        if (!$this->otpService->verifyOtp($request->email, $request->otp)) {
             return response()->json([
                 'message' => 'Invalid or expired OTP'
             ], 400);
         }
 
-        // find user
-        $user = User::where('phone_number', $phone)->first();
+        $user = User::where('email', $request->email)->first();
 
         if (!$user) {
             return response()->json([
@@ -77,12 +61,10 @@ class ForgotPasswordController extends Controller
             ], 404);
         }
 
-        // update password
         $user->password = bcrypt($request->password);
         $user->save();
 
-        // delete OTP after success
-        Otp::where('phone_number', $phone)->delete();
+        Otp::where('email', $request->email)->delete();
 
         return response()->json([
             'message' => 'Password reset successful'

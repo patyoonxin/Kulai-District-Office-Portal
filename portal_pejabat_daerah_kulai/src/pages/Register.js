@@ -7,6 +7,7 @@ function Register() {
   const [formData, setFormData] = useState({
     name: '',
     phoneNo: '',
+    email: '',
     password: '',
     password_confirmation: '',
   });
@@ -39,6 +40,7 @@ function Register() {
     const res = await authAPI.register(
       formData.name,
       formData.phoneNo,
+      formData.email,
       formData.password,
       formData.password_confirmation
     );
@@ -46,7 +48,7 @@ function Register() {
     console.log("success:", res.data);
 
     navigate('/verify-otp', {
-      state: { phoneNo: formData.phoneNo }
+      state: { email: formData.email }
     });
 
   } catch (err) {
@@ -112,6 +114,20 @@ function Register() {
               />
             </div>
 
+            {/* Email */}
+            <div className="form-group">
+              <label className="form-label">Email</label>
+              <input
+                type="email"
+                name="email"
+                value={formData.email}
+                onChange={handleChange}
+                className="form-input"
+                placeholder="you@example.com"
+                required
+              />
+            </div>
+            
             {/* Password */}
             <div className="form-group">
               <label className="form-label">Password</label>

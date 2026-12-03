@@ -34,7 +34,12 @@ function Login({ setUser }) {
       } else {
         navigate('/');
       }
-    } catch (err) {
+        } catch (err) {
+      if (err.response?.status === 403 && err.response.data?.email) {
+        await authAPI.sendOtp(err.response.data.email);
+        navigate('/verify-otp', { state: { email: err.response.data.email } });
+        return;
+      }
       setError(err.response?.data?.message || 'Login failed. Please try again.');
     } finally {
       setLoading(false);
