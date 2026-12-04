@@ -29,7 +29,7 @@ class AuthController extends Controller
                 'password' => 'required'
             ]);
             $user = User::where('email', $request->email)
-                        ->where('role', 'admin')
+                        ->whereIn('role', ['admin', 'staff'])
                         ->first();
         } else {
             $request->validate([

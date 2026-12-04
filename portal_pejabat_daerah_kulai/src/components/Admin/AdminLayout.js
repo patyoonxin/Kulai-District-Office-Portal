@@ -17,7 +17,7 @@ const NAV_ITEMS = [
       { path: '/admin/categories',  label: 'Manage Categories',     icon: 'categories' },
       { path: '/admin/chatbot',     label: 'AI Chatbot',            icon: 'chatbot' },
       { path: '/admin/real-agent',  label: 'Real Agent',            icon: 'chatbot' },
-      { path: '/admin/users',       label: 'User Management',       icon: 'users' },
+      { path: '/admin/users',       label: 'User Management',       icon: 'users', adminOnly: true },
       { path: '/admin/faq',         label: 'FAQs & Knowledge Base', icon: 'faq' },
       { path: '/admin/analytics',   label: 'Analytics & Reports',   icon: 'analytics' },
       { path: '/admin/profile',     label: 'My Profile',            icon: 'profile' },
@@ -165,8 +165,9 @@ function AdminLayout({ children }) {
               }}>
                 {section.label}
               </div>
-              {section.items.map((item) => {
-                const active = isActive(item.path);
+              {section.items
+                .filter((item) => !item.adminOnly || JSON.parse(localStorage.getItem('user') || '{}').role === 'admin')
+                .map((item) => {                const active = isActive(item.path);
                 return (
                   <Link
                     key={item.path}

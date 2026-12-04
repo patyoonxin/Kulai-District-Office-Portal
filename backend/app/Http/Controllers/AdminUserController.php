@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Services\UserService;
 use App\Models\User;
+use Illuminate\Validation\Rules\Password;
 
 class AdminUserController extends Controller
 {
@@ -43,26 +44,25 @@ class AdminUserController extends Controller
     /**
     * CREATE NEW USER
     */
-    public function store(Request $request)
+        public function store(Request $request)
     {
-    $validated = $request->validate([
-        'name'         => 'required|string',
-        'email'        => 'nullable|email|unique:users,email',
-        'phone_number' => 'required|string|unique:users,phone_number',
-        'password'     => 'required|string|min:6',
-        'role'         => 'required|string|in:user,admin',
-        
-    ]);
+        $validated = $request->validate([
+            'name'         => 'required|string',
+            'email'        => 'required|email|unique:users,email',
+            'phone_number' => 'required|string|unique:users,phone_number',
+            'password'     => ['required', Password::min(8)->mixedCase()->numbers()->symbols()],
+            'role'         => 'required|string|in:user,staff,admin',
+        ]);
 
-    $validated['password'] = bcrypt($validated['password']);
-    $validated['email_verified_at'] = now(); 
+        $validated['password'] = bcrypt($validated['password']);
+        $validated['email_verified_at'] = now();
 
-    $user = User::create($validated);
+        $user = User::create($validated);
 
-    return response()->json([
-        'message' => 'User created successfully',
-        'user'    => $user
-    ], 201);
+        return response()->json([
+            'message' => 'User created successfully',
+            'user'    => $user
+        ], 201);
     }
 
     /**
@@ -71,7 +71,7 @@ class AdminUserController extends Controller
     public function updateRole(Request $request, $id)
     {
         $request->validate([
-            'role' => 'required|string'
+           'role' => 'required|string|in:user,staff,admin'
         ]);
 
         $updated = $this->userService->updateUserRole(
@@ -93,7 +93,7 @@ class AdminUserController extends Controller
         $validated = $request->validate([
             'name'  => 'required|string',
             'email' => 'required|email',
-            'role'  => 'required|string'
+            'role' => 'required|string|in:user,staff,admin'
         ]);
 
         $user = User::findOrFail($id);

@@ -25,6 +25,7 @@ class User extends Authenticatable
     'phone_number',
     'email',
     'password',
+    'role',
     'email_verified_at'
     ];
 

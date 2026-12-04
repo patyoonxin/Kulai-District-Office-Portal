@@ -15,7 +15,7 @@ function Navbar({ user, setUser }) {
     const fetchConversation = async () => {
       try {
         // Only fetch if user is logged in and not admin
-        if (user && user.id && user.role !== "admin") {
+        if (user && user.id && !["admin", "staff"].includes(user.role)) {
           const response = await chatAPI.checkUserHasConversation(user.id);
           console.log("Navbar - User Messages Response:", response);
 

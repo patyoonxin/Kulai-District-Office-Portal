@@ -30,7 +30,7 @@ function Login({ setUser }) {
       localStorage.setItem('user', JSON.stringify(user));
       setUser(user);
 
-      if (user.role?.toLowerCase() === 'admin') {
+      if (['admin', 'staff'].includes(user.role?.toLowerCase())) {
         navigate('/admin/dashboard');
       } else {
         navigate('/');
