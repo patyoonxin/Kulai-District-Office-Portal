@@ -18,37 +18,22 @@ class AuthController extends Controller
         $this->otpService = $otpService;
     }
 
-    // LOGIN
+    // LOGIN (email for all roles)
     public function login(Request $request)
     {
-        $isAdmin = $request->has('email'); // admin sends email, user sends phone_number
+        $request->validate([
+            'email' => 'required|email',
+            'password' => 'required'
+        ]);
 
-        if ($isAdmin) {
-            $request->validate([
-                'email' => 'required|email',
-                'password' => 'required'
-            ]);
-            $user = User::where('email', $request->email)
-                        ->whereIn('role', ['admin', 'staff'])
-                        ->first();
-        } else {
-            $request->validate([
-                'phone_number' => 'required',
-                'password' => 'required'
-            ]);
-            $user = User::where('phone_number', $request->phone_number)->first();
+        $user = User::where('email', $request->email)->first();
+
+        if (!$user || !Hash::check($request->password, $user->password)) {
+            return response()->json(['message' => 'Invalid email or password'], 401);
         }
 
-        if (!$user) {
-            return response()->json(['message' => 'User not found'], 404);
-        }
-
-        if (!Hash::check($request->password, $user->password)) {
-            return response()->json(['message' => 'Invalid password'], 401);
-        }
-
-        // Skip email verification check for admin
-        if (!$isAdmin && !$user->email_verified_at) {
+        // Public users must verify email first (admin & staff are created verified)
+        if ($user->role === 'user' && !$user->email_verified_at) {
             return response()->json([
                 'message' => 'Please verify your email first',
                 'email' => $user->email

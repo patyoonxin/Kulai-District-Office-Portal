@@ -4,13 +4,26 @@ import { authAPI } from '../services/api';
 import { HomeIcon } from "@heroicons/react/24/solid";
 import PasswordInput from '../components/Common/PasswordInput';
 
+const DEMO_PASSWORD = 'Demo@1234';
+
+const DEMO_ACCOUNTS = [
+  { role: 'Admin', email: 'pejabatdaerahkulaiwebsite@gmail.com', badge: 'bg-green-100 text-green-700' },
+  { role: 'Staff', email: 'demostaff@gmail.com',                 badge: 'bg-yellow-100 text-yellow-700' },
+  { role: 'User',  email: 'demouser@gmail.com',                  badge: 'bg-gray-100 text-gray-700' },
+];
+
 function Login({ setUser }) {
-  const [isAdmin, setIsAdmin]   = useState(false);
-  const [identifier, setIdentifier] = useState(''); // phone or email
+  const [email, setEmail]       = useState('');
   const [password, setPassword] = useState('');
   const [error, setError]       = useState('');
   const [loading, setLoading]   = useState(false);
   const navigate = useNavigate();
+
+  const fillDemo = (demoEmail) => {
+    setEmail(demoEmail);
+    setPassword(DEMO_PASSWORD);
+    setError('');
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -18,11 +31,7 @@ function Login({ setUser }) {
     setError('');
 
     try {
-      const payload = isAdmin
-        ? { email: identifier, password }
-        : { phone_number: identifier, password };
-
-      const response = await authAPI.login(payload);
+      const response = await authAPI.login({ email, password });
       const user = response.data.user;
 
       localStorage.setItem('authToken', response.data.token);
@@ -35,7 +44,7 @@ function Login({ setUser }) {
       } else {
         navigate('/');
       }
-        } catch (err) {
+    } catch (err) {
       if (err.response?.status === 403 && err.response.data?.email) {
         await authAPI.sendOtp(err.response.data.email);
         navigate('/verify-otp', { state: { email: err.response.data.email } });
@@ -64,41 +73,17 @@ function Login({ setUser }) {
             <div className="alert alert-error mb-6"><span>{error}</span></div>
           )}
 
-          {/* Toggle */}
-          <div className="flex rounded-lg overflow-hidden border border-gray-200 mb-6">
-            <button
-              type="button"
-              onClick={() => { setIsAdmin(false); setIdentifier(''); setError(''); }}
-              className={`flex-1 py-2 text-sm font-medium transition-colors ${
-                !isAdmin ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
-              }`}
-            >
-              User
-            </button>
-            <button
-              type="button"
-              onClick={() => { setIsAdmin(true); setIdentifier(''); setError(''); }}
-              className={`flex-1 py-2 text-sm font-medium transition-colors ${
-                isAdmin ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'
-              }`}
-            >
-              Admin
-            </button>
-          </div>
-
           <form onSubmit={handleSubmit} className="space-y-5">
 
-            {/* Dynamic field */}
+            {/* Email */}
             <div className="form-group">
-              <label className="form-label">
-                {isAdmin ? 'Email Address' : 'Your Phone Number'}
-              </label>
+              <label className="form-label">Email Address</label>
               <input
-                type={isAdmin ? 'email' : 'text'}
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 className="form-input"
-                placeholder={isAdmin ? 'admin@example.com' : '+60123456789'}
+                placeholder="you@example.com"
                 required
               />
             </div>
@@ -115,14 +100,11 @@ function Login({ setUser }) {
               />
             </div>
 
-            <div className="flex items-center">
-              <input type="checkbox" id="remember" className="rounded border-gray-300" />
-              <label htmlFor="remember" className="ml-2 text-sm text-gray-600 cursor-pointer">
+            <div className="flex items-center justify-between">
+              <label className="flex items-center text-sm text-gray-600 cursor-pointer">
+                <input type="checkbox" className="rounded border-gray-300 mr-2" />
                 Remember me
               </label>
-            </div>
-
-            <div>
               <button
                 type="button"
                 onClick={() => navigate("/forgot-password")}
@@ -146,12 +128,31 @@ function Login({ setUser }) {
             </button>
           </form>
 
-          {/* Show admin hint only on admin tab */}
-          {isAdmin && (
-            <div className="mt-4 p-3 bg-blue-50 border border-blue-100 rounded-lg text-sm text-blue-700">
-              <strong>Admin login:</strong> pejabatdaerahkulaiwebsite@gmail.com &nbsp;/&nbsp; admin123
+          {/* Demo accounts */}
+          <div className="mt-5 p-4 bg-blue-50 border border-blue-100 rounded-lg">
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-sm font-semibold text-blue-800">Demo accounts</p>
+              <p className="text-xs text-blue-700">
+                Password: <code className="font-mono font-semibold">{DEMO_PASSWORD}</code>
+              </p>
             </div>
-          )}
+            <div className="space-y-2">
+              {DEMO_ACCOUNTS.map((acc) => (
+                <button
+                  key={acc.role}
+                  type="button"
+                  onClick={() => fillDemo(acc.email)}
+                  className="w-full flex items-center justify-between px-3 py-2 bg-white border border-blue-100 rounded-md text-left hover:border-blue-300 hover:bg-blue-50 transition-colors"
+                >
+                  <span className="text-sm text-gray-700 truncate">{acc.email}</span>
+                  <span className={`ml-2 text-xs font-semibold px-2 py-0.5 rounded-full ${acc.badge}`}>
+                    {acc.role}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-blue-600 mt-2">Click an account to fill in the form.</p>
+          </div>
 
           <div className="divider"></div>
 
