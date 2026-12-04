@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import {
   Card, SectionHeader, Avatar, Btn, IconBtn,
   SearchBar, Badge, MetricCard, DataTable,
@@ -132,6 +134,66 @@ function AdminUsers() {
     }
   };
 
+    // ================= EXPORT PDF =================
+  const handleExportPDF = () => {
+    const rows = filtered; // exports what's currently shown (respects search)
+    if (rows.length === 0) {
+      alert('No users to export');
+      return;
+    }
+
+    const doc = new jsPDF({ orientation: 'landscape' });
+    const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+    const now = new Date().toLocaleString('en-MY');
+
+    // Header
+    doc.setFontSize(16);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Pejabat Daerah Kulai', 14, 16);
+    doc.setFontSize(12);
+    doc.setFont('helvetica', 'normal');
+    doc.text('User List Report', 14, 23);
+    doc.setFontSize(9);
+    doc.setTextColor(110);
+    doc.text(`Generated: ${now}   |   By: ${currentUser.name || '-'}   |   Total users: ${rows.length}`, 14, 29);
+    if (search) doc.text(`Filter: "${search}"`, 14, 34);
+    doc.setTextColor(0);
+
+    // Table
+    autoTable(doc, {
+      startY: search ? 38 : 34,
+      head: [['No.', 'Name', 'Email', 'Phone Number', 'Role', 'Registered', 'Status']],
+      body: rows.map((u, i) => [
+        i + 1,
+        u.name || '-',
+        u.email || '-',
+        u.phone_number || '-',
+        u.role ? u.role.charAt(0).toUpperCase() + u.role.slice(1) : '-',
+        u.registered || '-',
+        u.status || 'Inactive',
+      ]),
+      styles: { fontSize: 9, cellPadding: 3 },
+      headStyles: { fillColor: [26, 79, 160], textColor: 255, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [248, 247, 244] },
+      columnStyles: { 0: { cellWidth: 12, halign: 'center' } },
+      didDrawPage: () => {
+        const pageCount = doc.internal.getNumberOfPages();
+        const pageSize = doc.internal.pageSize;
+        doc.setFontSize(8);
+        doc.setTextColor(150);
+        doc.text(
+          `Page ${doc.internal.getCurrentPageInfo().pageNumber} of ${pageCount}`,
+          pageSize.getWidth() - 30,
+          pageSize.getHeight() - 8
+        );
+        doc.text('Confidential - for internal use only', 14, pageSize.getHeight() - 8);
+      },
+    });
+
+    const date = new Date().toISOString().slice(0, 10);
+    doc.save(`user-list-${date}.pdf`);
+  };
+
   // ================= FILTER =================
   const filtered = users.filter((u) =>
     u.name?.toLowerCase().includes(search.toLowerCase()) ||
@@ -248,8 +310,12 @@ function AdminUsers() {
           title="All users"
           right={
             <>
-              <Btn small>Export</Btn>
-              <Btn small primary onClick={() => setShowAddModal(true)}>+ Add User</Btn>
+              <Btn small onClick={handleExportPDF}>
+                Export
+              </Btn>
+              <Btn small primary onClick={() => setShowAddModal(true)}>
+                + Add User
+              </Btn>
             </>
           }
         />
