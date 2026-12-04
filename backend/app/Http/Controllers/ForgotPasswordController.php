@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use App\Models\User;
 use App\Models\Otp;
 use App\Services\OtpService;
+use Illuminate\Validation\Rules\Password;
 
 class ForgotPasswordController extends Controller
 {
@@ -44,7 +45,7 @@ class ForgotPasswordController extends Controller
         $request->validate([
             'email' => 'required|email',
             'otp' => 'required',
-            'password' => 'required|min:6'
+            'password' => ['required', Password::min(8)->mixedCase()->numbers()->symbols()]
         ]);
 
         if (!$this->otpService->verifyOtp($request->email, $request->otp)) {

@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Hash;
 use App\Services\OtpService;
 use App\Models\User;
 use App\Models\Otp;
+use Illuminate\Validation\Rules\Password;
 
 class AuthController extends Controller
 {
@@ -70,7 +71,7 @@ class AuthController extends Controller
             'name' => 'required',
             'phone_number' => 'required|unique:users',
             'email' => 'required|email|unique:users',
-            'password' => 'required|confirmed'
+            'password' => ['required', 'confirmed', Password::min(8)->letters()->numbers()->symbols()]
         ]);
 
         $user = User::create([

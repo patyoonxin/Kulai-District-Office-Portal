@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { authAPI } from '../services/api';
 import { StarIcon } from "@heroicons/react/24/solid";
 import PasswordInput from '../components/Common/PasswordInput';
+import PasswordStrength, { isStrongPassword } from '../components/Common/PasswordStrength';
 
 function Register() {
   const [formData, setFormData] = useState({
@@ -28,6 +29,12 @@ function Register() {
   e.preventDefault();
   setLoading(true);
   setError('');
+
+    if (!isStrongPassword(formData.password)) {
+    setError('Password does not meet all the requirements');
+    setLoading(false);
+    return;
+  }
 
   if (formData.password !== formData.password_confirmation) {
     setError('Passwords do not match');
@@ -140,6 +147,7 @@ function Register() {
                 placeholder="••••••••"
                 required
               />
+              <PasswordStrength password={formData.password} />
             </div>
 
             {/* Confirm Password */}

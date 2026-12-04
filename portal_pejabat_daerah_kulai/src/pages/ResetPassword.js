@@ -1,6 +1,8 @@
 import { useState } from "react";
 import axios from "axios";
 import { useLocation, useNavigate } from "react-router-dom";
+import PasswordInput from '../components/Common/PasswordInput';
+import PasswordStrength, { isStrongPassword } from '../components/Common/PasswordStrength';
 
 export default function ResetPassword() {
   const location = useLocation();
@@ -63,18 +65,18 @@ export default function ResetPassword() {
           {/* New Password */}
           <div className="form-group mb-6">
             <label className="form-label">New Password</label>
-            <input
-              type="password"
+            <PasswordInput
               placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="form-input"
             />
+            <PasswordStrength password={password} />
           </div>
 
           <button
             onClick={resetPassword}
-            disabled={loading || !otp || !password}
+            disabled={loading || !otp || !isStrongPassword(password)}
             className="btn btn-primary w-full btn-lg font-semibold"
           >
             {loading ? (
