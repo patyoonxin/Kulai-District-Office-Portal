@@ -356,34 +356,22 @@ export const complaintAPI = {
   //   }
   // },
 export const chatbotAPI = {
-  sendMessage: async (message) => {
-    try {
-      console.log("📤 Sending to backend:", message);
-
-      const res = await fetch("http://127.0.0.1:8000/api/chat", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ message })
-      });
-
-      const data = await res.json();
-
-      console.log("📥 Backend response:", data);
-
-      return {
-        data: {
-          reply: data.reply,
-          source: data.source,
-          timestamp: new Date().toISOString()
-        }
-      };
-
-    } catch (error) {
-      console.error("❌ Chatbot API error:", error);
-      throw error;
-    }
+  // Ask the AI agent. `history` = earlier messages [{ sender, text }].
+  // The token tells the backend whose complaints may be read (guests have none).
+  sendMessage: async (message, history = []) => {
+    const token = localStorage.getItem("authToken");
+    const res = await fetch(`${API_BASE_URL}/chat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ message, history }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.message || "Chatbot request failed");
+    return { data };
   },
 
   getChatHistory: async () => {
@@ -624,8 +612,10 @@ export const chatAPI = {
 export const adminChatAPI = {
   // get all conversations
   getConversations: async () => {
-    const res = await fetch("http://127.0.0.1:8000/api/conversations");
-    return res.json();
+    const res = await fetch(`${API_BASE_URL}/conversations`, { headers: authHeaders() });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.message || "Failed to load conversations");
+    return data;
   },
 
   // get messages

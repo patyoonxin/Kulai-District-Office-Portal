@@ -35,7 +35,7 @@ Route::post('/chat', [ChatbotController::class, 'chat']);
 
 //Real Agent Chat conversation and message routes
 Route::post('/conversations', [ChatConversationController::class, 'store']);
-Route::get('/conversations', [ChatConversationController::class, 'index']);
+Route::get('/conversations', [ChatConversationController::class, 'index'])->middleware(['auth:sanctum', 'admin']);
 Route::get('/conversations/{id}', [ChatConversationController::class, 'show']);
 Route::post('/messages', [ChatMessageController::class, 'store']);
 Route::get('/messages/{conversationId}', [ChatMessageController::class, 'index']);
@@ -199,7 +199,7 @@ Route::post('/chat', [ChatbotController::class, 'chat']);
 
 //Real Agent Chat conversation and message routes
 Route::post('/conversations', [ChatConversationController::class, 'store']);
-Route::get('/conversations', [ChatConversationController::class, 'index']);
+Route::get('/conversations', [ChatConversationController::class, 'index'])->middleware(['auth:sanctum', 'admin']);
 Route::get('/conversations/has/{userId}', [ChatConversationController::class, 'hasConversation']);
 Route::get('/conversations/{id}', [ChatConversationController::class, 'show']);
 

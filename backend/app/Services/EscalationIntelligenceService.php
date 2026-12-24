@@ -351,7 +351,7 @@ PROMPT;
             if ($attempts > 0) {
                 sleep($attempts * 2);
             }
-            $response = Http::timeout(30)->withoutVerifying()->post($url, $payload);
+            $response = Http::timeout(30)->post($url, $payload);
             $attempts++;
         } while (in_array($response->status(), [429, 503]) && $attempts <= 2);
 

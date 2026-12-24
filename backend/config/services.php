@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+    'gemini' => [
+        'key' => env('GEMINI_API_KEY'),
+        // Model used by the AI agent (must support function calling).
+        'agent_model' => env('GEMINI_AGENT_MODEL', 'gemini-2.5-flash'),
+    ],
+
 ];

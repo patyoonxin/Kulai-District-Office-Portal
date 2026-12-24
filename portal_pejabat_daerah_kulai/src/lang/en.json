@@ -213,5 +213,6 @@
   "seen": "Seen",
   "realtime-live": "Live",
   "realtime-connecting": "Connecting…",
-  "realtime-offline": "Offline"
+  "realtime-offline": "Offline",
+  "latest-admin-reply": "Latest admin reply"
 }

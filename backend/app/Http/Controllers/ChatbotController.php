@@ -2,66 +2,63 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\ChatbotAgentService;
+use App\Services\ChatbotToolService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use App\Models\Faq;
-use App\Services\GeminiService;
+use Illuminate\Support\Facades\Auth;
 
 class ChatbotController extends Controller
 {
-    public function chat(Request $request, GeminiService $gemini)
+    /**
+     * Send a message to the AI agent.
+     *
+     * Login is optional: guests can ask general questions, but complaint
+     * functions only work for the user identified by the Sanctum token.
+     */
+    public function chat(Request $request, ChatbotAgentService $agent, ChatbotToolService $tools): JsonResponse
     {
-        $message = strtolower(trim($request->message));
+        $validated = $request->validate([
+            'message' => 'required|string|max:2000',
+            'history' => 'sometimes|array|max:50',
+            'history.*.sender' => 'required|string|in:user,bot',
+            'history.*.text' => 'required|string|max:5000',
+        ]);
 
-        /*
-        |--------------------------------------------------------------------------
-        | 1. Direct FAQ Match
-        |--------------------------------------------------------------------------
-        */
+        // The agent may call Gemini several times; PHP's default limit is 30 s.
+        set_time_limit(150);
 
-        $faq = Faq::where('keywords', 'LIKE', "%$message%")
-                    ->orWhere('question_eng', 'LIKE', "%$message%")
-                    ->orWhere('question_malay', 'LIKE', "%$message%")
-                    ->first();
+        // Identity comes ONLY from the token, never from the message or the AI.
+        $user = Auth::guard('sanctum')->user();
 
-        /*
-        |--------------------------------------------------------------------------
-        | 2. FAQ Found
-        |--------------------------------------------------------------------------
-        */
+        try {
+            return response()->json(
+                ['source' => 'agent'] + $agent->answer($validated['message'], $validated['history'] ?? [], $user)
+            );
+        } catch (\Throwable $e) {
+            report($e);
 
+            return response()->json($this->fallback($validated['message'], $tools));
+        }
+    }
+
+    /** Gemini unavailable: answer from the FAQ if possible, and offer a human. */
+    private function fallback(string $message, ChatbotToolService $tools): array
+    {
+        $faq = $tools->searchFaq($message)['results'][0] ?? null;
+
+        $reply = 'Sorry, the AI assistant is temporarily unavailable. Please try again later or contact a live agent.';
         if ($faq) {
-
-            return response()->json([
-                'source' => 'faq',
-                'reply' => $faq->answer_eng
-            ]);
+            $reply .= "\n\nThis FAQ may help:\n{$faq['question_eng']}\n{$faq['answer_eng']}";
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | 3. Get FAQ Data For Gemini Context
-        |--------------------------------------------------------------------------
-        */
-
-        $faqData = Faq::select(
-            'question_eng',
-            'answer_eng',
-            'question_malay',
-            'answer_malay',
-            'keywords'
-        )->get();
-
-        /*
-        |--------------------------------------------------------------------------
-        | 4. Gemini AI (Limited)
-        |--------------------------------------------------------------------------
-        */
-
-        $aiResponse = $gemini->generateResponse($message, $faqData);
-
-        return response()->json([
-            'source' => 'gemini',
-            'reply' => $aiResponse
-        ]);
+        return [
+            'source' => 'fallback',
+            'reply' => $reply,
+            'complaints' => [],
+            'needs_agent' => true,
+            'login_required' => false,
+            'tools_used' => [],
+        ];
     }
 }
