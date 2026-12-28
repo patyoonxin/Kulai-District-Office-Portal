@@ -13,12 +13,10 @@ import {
   Card,
   SectionHeader,
   MetricCard,
-  Badge,
-  Avatar,
   Btn,
 } from "../../components/Admin/AdminUI";
 
-const API_BASE = "http://127.0.0.1:8000/api";
+const API_BASE = process.env.REACT_APP_API_URL || "http://127.0.0.1:8000/api";
 
 function getAuthHeaders(extra = {}) {
   const token =
@@ -317,7 +315,6 @@ function AdminChatbot() {
   const stats = data?.stats ?? { open: 0, closed: 0, pending: 0 };
   const daily = data?.daily_sessions ?? [];
   const questions = data?.common_questions ?? [];
-  const recent = data?.recent_conversations ?? [];
 
   const totalCatCount = catRows.reduce((s, r) => s + r.count, 0);
 

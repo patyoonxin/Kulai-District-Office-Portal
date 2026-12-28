@@ -11,7 +11,7 @@ import {
 import { Card, SectionHeader, Btn, StatusBadge } from "../../components/Admin/AdminUI";
 import jataLogo from "../../image/logo.png";
 
-const API_BASE = "http://127.0.0.1:8000/api";
+const API_BASE = process.env.REACT_APP_API_URL || "http://127.0.0.1:8000/api";
 
 const KULAI_ZONES = [
   "Senai",
@@ -2468,11 +2468,17 @@ function AdminAnalytics() {
       )}
 
       {/* =================================================================== */}
-      {/* TAB 2: AI QUERY CATEGORISATION UC024 (Figma 14:2 - Ready for Step 4)*/}
+      {/* TAB 2: AI QUERY CATEGORISATION (UC024)                              */}
       {/* =================================================================== */}
       {activeTab === "categorisation" && (
         <div role="tabpanel" aria-label="AI Query Categorisation">
-          <Card style={{ borderRadius: 10 }}>
+          <Card
+            style={{
+              borderRadius: 14,
+              border: "1px solid #e2e8f0",
+              boxShadow: "0 1px 3px rgba(15, 23, 42, 0.05)",
+            }}
+          >
             <div
               style={{
                 display: "flex",
@@ -2480,7 +2486,7 @@ function AdminAnalytics() {
                 justifyContent: "space-between",
                 alignItems: "center",
                 gap: 12,
-                marginBottom: 16,
+                marginBottom: 18,
               }}
             >
               <div>
@@ -2489,16 +2495,16 @@ function AdminAnalytics() {
                     margin: 0,
                     fontSize: 17,
                     fontWeight: 700,
-                    color: "#111827",
+                    color: "#0f172a",
                   }}
                 >
                   AI Query Categorisation
                 </h2>
                 <p
-                  style={{ margin: "4px 0 0", fontSize: 12, color: "#4b5563" }}
+                  style={{ margin: "4px 0 0", fontSize: 12, color: "#64748b" }}
                 >
-                  Persisted in database. Only unprocessed user messages are sent
-                  to Gemini with automatic single retry.
+                  Automatically classifies citizen chatbot inquiries by official
+                  category, query type, and user intent.
                 </p>
               </div>
               <div
@@ -2512,11 +2518,12 @@ function AdminAnalytics() {
                 <span
                   style={{
                     fontSize: 12,
-                    fontWeight: 600,
-                    padding: "6px 10px",
-                    borderRadius: 6,
+                    fontWeight: 700,
+                    padding: "6px 12px",
+                    borderRadius: 999,
                     background: "#dcfce7",
-                    color: "#166534",
+                    color: "#15803d",
+                    fontVariantNumeric: "tabular-nums",
                   }}
                 >
                   Persisted: {catPersistedCount}
@@ -2524,11 +2531,12 @@ function AdminAnalytics() {
                 <span
                   style={{
                     fontSize: 12,
-                    fontWeight: 600,
-                    padding: "6px 10px",
-                    borderRadius: 6,
+                    fontWeight: 700,
+                    padding: "6px 12px",
+                    borderRadius: 999,
                     background: "#fef3c7",
-                    color: "#92400e",
+                    color: "#b45309",
+                    fontVariantNumeric: "tabular-nums",
                   }}
                 >
                   Unprocessed: {catUnprocessedCount}
@@ -2537,7 +2545,13 @@ function AdminAnalytics() {
                   primary
                   disabled={catRunning}
                   onClick={handleRunCategorisation}
-                  style={{ minHeight: 44, background: "#1a4fa0" }}
+                  style={{
+                    minHeight: 40,
+                    background: "#12356b",
+                    borderRadius: 8,
+                    fontWeight: 600,
+                    boxShadow: "0 2px 6px rgba(18, 53, 107, 0.22)",
+                  }}
                 >
                   {catRunning ? "Categorising..." : "Categorise Unprocessed"}
                 </Btn>
@@ -2550,7 +2564,7 @@ function AdminAnalytics() {
                 style={{
                   background: "#fef2f2",
                   border: "1px solid #fecaca",
-                  borderRadius: 8,
+                  borderRadius: 10,
                   padding: "12px 16px",
                   marginBottom: 16,
                   display: "flex",
@@ -2577,7 +2591,7 @@ function AdminAnalytics() {
                 display: "flex",
                 gap: 12,
                 flexWrap: "wrap",
-                marginBottom: 14,
+                marginBottom: 16,
               }}
             >
               <div>
@@ -2586,9 +2600,11 @@ function AdminAnalytics() {
                   style={{
                     display: "block",
                     fontSize: 11,
-                    fontWeight: 600,
-                    color: "#374151",
-                    marginBottom: 4,
+                    fontWeight: 700,
+                    color: "#475569",
+                    textTransform: "uppercase",
+                    letterSpacing: "0.04em",
+                    marginBottom: 6,
                   }}
                 >
                   Category
@@ -2598,14 +2614,15 @@ function AdminAnalytics() {
                   value={catTopicFilter}
                   onChange={(e) => setCatTopicFilter(e.target.value)}
                   style={{
-                    minHeight: 36,
-                    padding: "4px 10px",
+                    minHeight: 38,
+                    padding: "5px 11px",
                     fontSize: 12,
-                    borderRadius: 6,
-                    border: "1px solid #d1d5db",
-                    background: "#ffffff",
-                    color: "#111827",
+                    borderRadius: 8,
+                    border: "1px solid #cbd5e1",
+                    background: "#f8fafc",
+                    color: "#0f172a",
                     cursor: "pointer",
+                    minWidth: 160,
                   }}
                 >
                   <option value="">All Categories</option>
@@ -2623,9 +2640,11 @@ function AdminAnalytics() {
                   style={{
                     display: "block",
                     fontSize: 11,
-                    fontWeight: 600,
-                    color: "#374151",
-                    marginBottom: 4,
+                    fontWeight: 700,
+                    color: "#475569",
+                    textTransform: "uppercase",
+                    letterSpacing: "0.04em",
+                    marginBottom: 6,
                   }}
                 >
                   Query Type
@@ -2635,14 +2654,15 @@ function AdminAnalytics() {
                   value={catTypeFilter}
                   onChange={(e) => setCatTypeFilter(e.target.value)}
                   style={{
-                    minHeight: 36,
-                    padding: "4px 10px",
+                    minHeight: 38,
+                    padding: "5px 11px",
                     fontSize: 12,
-                    borderRadius: 6,
-                    border: "1px solid #d1d5db",
-                    background: "#ffffff",
-                    color: "#111827",
+                    borderRadius: 8,
+                    border: "1px solid #cbd5e1",
+                    background: "#f8fafc",
+                    color: "#0f172a",
                     cursor: "pointer",
+                    minWidth: 145,
                   }}
                 >
                   <option value="">All Types</option>
@@ -2660,7 +2680,7 @@ function AdminAnalytics() {
                 style={{
                   padding: "32px 0",
                   textAlign: "center",
-                  color: "#4b5563",
+                  color: "#475569",
                   fontSize: 13,
                 }}
               >
@@ -2671,14 +2691,20 @@ function AdminAnalytics() {
                 style={{
                   padding: "32px 0",
                   textAlign: "center",
-                  color: "#4b5563",
+                  color: "#475569",
                   fontSize: 13,
                 }}
               >
                 No chatbot queries match the selected filters.
               </div>
             ) : (
-              <div style={{ overflowX: "auto" }}>
+              <div
+                style={{
+                  overflowX: "auto",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 10,
+                }}
+              >
                 <table
                   style={{
                     width: "100%",
@@ -2690,7 +2716,7 @@ function AdminAnalytics() {
                     <tr
                       style={{
                         background: "#f8fafc",
-                        borderBottom: "1px solid #e5e7eb",
+                        borderBottom: "1px solid #e2e8f0",
                       }}
                     >
                       {[
@@ -2705,10 +2731,12 @@ function AdminAnalytics() {
                           key={h}
                           style={{
                             textAlign: "left",
-                            padding: "9px 10px",
+                            padding: "10px 12px",
                             fontSize: 11,
-                            fontWeight: 600,
-                            color: "#4b5563",
+                            fontWeight: 700,
+                            color: "#334155",
+                            textTransform: "uppercase",
+                            letterSpacing: "0.04em",
                             whiteSpace: "nowrap",
                           }}
                         >
@@ -2721,41 +2749,54 @@ function AdminAnalytics() {
                     {filteredCatResults.map((row, idx) => (
                       <tr
                         key={row.id || idx}
-                        style={{ borderBottom: "1px solid #f1f5f9" }}
+                        style={{
+                          borderBottom:
+                            idx < filteredCatResults.length - 1
+                              ? "1px solid #f1f5f9"
+                              : "none",
+                          background: "#ffffff",
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.background = "#f8fafc";
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.background = "#ffffff";
+                        }}
                       >
                         <td
                           style={{
-                            padding: "10px",
-                            color: "#111827",
-                            maxWidth: 260,
+                            padding: "10px 12px",
+                            color: "#0f172a",
+                            maxWidth: 280,
                           }}
                         >
                           <div style={{ fontWeight: 500 }}>{row.query}</div>
-                          <div style={{ fontSize: 11, color: "#6b7280" }}>
+                          <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>
                             {row.user_name}
                           </div>
                         </td>
                         <td
                           style={{
-                            padding: "10px",
+                            padding: "10px 12px",
                             fontWeight: 600,
-                            color: "#1a4fa0",
+                            color: "#12356b",
+                            whiteSpace: "nowrap",
                           }}
                         >
                           {row.topic}
                         </td>
-                        <td style={{ padding: "10px" }}>
+                        <td style={{ padding: "10px 12px" }}>
                           <QueryTypeBadge type={row.type} />
                         </td>
-                        <td style={{ padding: "10px", color: "#374151" }}>
+                        <td style={{ padding: "10px 12px", color: "#334155" }}>
                           {row.intent || "-"}
                         </td>
-                        <td style={{ padding: "10px" }}>
+                        <td style={{ padding: "10px 12px" }}>
                           <span
                             style={{
                               display: "inline-block",
-                              padding: "2px 8px",
-                              borderRadius: 4,
+                              padding: "2px 9px",
+                              borderRadius: 999,
                               fontSize: 11,
                               fontWeight: 600,
                               background:
@@ -2764,8 +2805,8 @@ function AdminAnalytics() {
                                   : "#fef3c7",
                               color:
                                 row.status === "persisted"
-                                  ? "#166534"
-                                  : "#92400e",
+                                  ? "#15803d"
+                                  : "#b45309",
                             }}
                           >
                             {row.status === "persisted"
@@ -2775,9 +2816,10 @@ function AdminAnalytics() {
                         </td>
                         <td
                           style={{
-                            padding: "10px",
-                            color: "#4b5563",
+                            padding: "10px 12px",
+                            color: "#475569",
                             whiteSpace: "nowrap",
+                            fontVariantNumeric: "tabular-nums",
                           }}
                         >
                           {row.time}
@@ -2793,7 +2835,7 @@ function AdminAnalytics() {
       )}
 
       {/* =================================================================== */}
-      {/* TAB 3: STANDARD & AI REPORTS (Figma 16:2)                           */}
+      {/* TAB 3: STANDARD & AI REPORTS                                        */}
       {/* =================================================================== */}
       {activeTab === "reports" && (
         <div
@@ -2801,7 +2843,13 @@ function AdminAnalytics() {
           aria-label="Standard and AI Reports"
           style={{ display: "flex", flexDirection: "column", gap: 16 }}
         >
-          <Card style={{ borderRadius: 10 }}>
+          <Card
+            style={{
+              borderRadius: 14,
+              border: "1px solid #e2e8f0",
+              boxShadow: "0 1px 3px rgba(15, 23, 42, 0.05)",
+            }}
+          >
             <SectionHeader title="Standard Reports" />
             {reportError && (
               <div
@@ -2809,7 +2857,7 @@ function AdminAnalytics() {
                 style={{
                   background: "#fef2f2",
                   border: "1px solid #fecaca",
-                  borderRadius: 8,
+                  borderRadius: 10,
                   padding: "10px 14px",
                   marginBottom: 14,
                   color: "#991b1b",
@@ -2822,40 +2870,48 @@ function AdminAnalytics() {
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                gap: 12,
+                gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
+                gap: 14,
               }}
             >
               {STANDARD_REPORTS.map((rep) => (
                 <div
                   key={rep.id}
                   style={{
-                    border: "1px solid #e5e7eb",
-                    borderRadius: 8,
-                    padding: 16,
-                    background: "#f8fafc",
+                    border: "1px solid #e2e8f0",
+                    borderTop: "3px solid #12356b",
+                    borderRadius: 12,
+                    padding: 18,
+                    background: "#ffffff",
                     display: "flex",
                     flexDirection: "column",
                     justifyContent: "space-between",
-                    gap: 12,
+                    gap: 14,
+                    boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
                   }}
                 >
                   <div>
-                    <div
+                    <span
                       style={{
-                        fontSize: 11,
-                        fontWeight: 600,
-                        color: "#1a4fa0",
-                        marginBottom: 4,
+                        display: "inline-block",
+                        fontSize: 10,
+                        fontWeight: 700,
+                        letterSpacing: "0.05em",
+                        textTransform: "uppercase",
+                        padding: "2px 8px",
+                        borderRadius: 999,
+                        background: "#eff6ff",
+                        color: "#12356b",
+                        marginBottom: 8,
                       }}
                     >
                       {rep.tag}
-                    </div>
+                    </span>
                     <div
                       style={{
                         fontSize: 15,
                         fontWeight: 700,
-                        color: "#111827",
+                        color: "#0f172a",
                       }}
                     >
                       {rep.title}
@@ -2864,8 +2920,8 @@ function AdminAnalytics() {
                       style={{
                         margin: "6px 0 0",
                         fontSize: 12,
-                        color: "#4b5563",
-                        lineHeight: 1.45,
+                        color: "#475569",
+                        lineHeight: 1.5,
                       }}
                     >
                       {rep.desc}
@@ -2875,7 +2931,13 @@ function AdminAnalytics() {
                     primary
                     small
                     onClick={() => openReportPreview(rep)}
-                    style={{ minHeight: 40, background: "#1a4fa0" }}
+                    style={{
+                      minHeight: 40,
+                      background: "#12356b",
+                      borderRadius: 8,
+                      fontWeight: 600,
+                      boxShadow: "0 2px 6px rgba(18, 53, 107, 0.2)",
+                    }}
                   >
                     Preview & Export
                   </Btn>
@@ -2885,7 +2947,13 @@ function AdminAnalytics() {
           </Card>
 
           {/* Agentic AI Report Assistant */}
-          <Card style={{ borderRadius: 10 }}>
+          <Card
+            style={{
+              borderRadius: 14,
+              border: "1px solid #e2e8f0",
+              boxShadow: "0 1px 3px rgba(15, 23, 42, 0.05)",
+            }}
+          >
             <SectionHeader
               title="Agentic AI Report Assistant"
               right={
@@ -2895,6 +2963,14 @@ function AdminAnalytics() {
                   onClick={() =>
                     setAiSuggestions(pickRandomPresets(AI_PRESET_POOL, 3))
                   }
+                  style={{
+                    minHeight: 34,
+                    borderRadius: 8,
+                    background: "#ffffff",
+                    border: "1px solid #cbd5e1",
+                    color: "#334155",
+                    fontWeight: 600,
+                  }}
                 >
                   Shuffle Suggestions
                 </Btn>
@@ -2905,7 +2981,7 @@ function AdminAnalytics() {
                 display: "flex",
                 flexWrap: "wrap",
                 gap: 8,
-                marginBottom: 12,
+                marginBottom: 14,
               }}
             >
               {aiSuggestions.map((preset) => (
@@ -2916,13 +2992,13 @@ function AdminAnalytics() {
                   onClick={() => handleRunAiReport(preset.prompt)}
                   style={{
                     minHeight: 36,
-                    padding: "6px 12px",
+                    padding: "6px 14px",
                     fontSize: 12,
-                    fontWeight: 500,
-                    borderRadius: 6,
+                    fontWeight: 600,
+                    borderRadius: 999,
                     border: "1px solid #cbd5e1",
                     background: "#f8fafc",
-                    color: "#1f2937",
+                    color: "#1e293b",
                     cursor: aiLoading ? "not-allowed" : "pointer",
                   }}
                 >
@@ -2965,16 +3041,24 @@ function AdminAnalytics() {
                   minHeight: 44,
                   padding: "8px 14px",
                   borderRadius: 8,
-                  border: "1px solid #d1d5db",
+                  border: "1px solid #cbd5e1",
+                  background: "#f8fafc",
                   fontSize: 13,
-                  color: "#111827",
+                  color: "#0f172a",
                 }}
               />
               <Btn
                 type="submit"
                 primary
                 disabled={aiLoading || !aiPrompt.trim()}
-                style={{ minHeight: 44, background: "#1a4fa0" }}
+                style={{
+                  minHeight: 44,
+                  background: "#12356b",
+                  borderRadius: 8,
+                  fontWeight: 600,
+                  padding: "0 20px",
+                  boxShadow: "0 2px 6px rgba(18, 53, 107, 0.22)",
+                }}
               >
                 {aiLoading ? "Generating..." : "Generate AI Report"}
               </Btn>
@@ -2986,7 +3070,7 @@ function AdminAnalytics() {
                 style={{
                   marginBottom: 14,
                   padding: "12px 14px",
-                  borderRadius: 8,
+                  borderRadius: 10,
                   background: "#fef2f2",
                   border: "1px solid #fecaca",
                   color: "#991b1b",
@@ -3001,8 +3085,9 @@ function AdminAnalytics() {
               <div
                 style={{
                   border: "1px solid #cbd5e1",
-                  borderRadius: 10,
-                  padding: 18,
+                  borderTop: "3px solid #12356b",
+                  borderRadius: 12,
+                  padding: 20,
                   background: "#ffffff",
                 }}
               >
@@ -3013,8 +3098,8 @@ function AdminAnalytics() {
                     alignItems: "flex-start",
                     flexWrap: "wrap",
                     gap: 12,
-                    paddingBottom: 12,
-                    borderBottom: "1px solid #e5e7eb",
+                    paddingBottom: 14,
+                    borderBottom: "1px solid #e2e8f0",
                     marginBottom: 14,
                   }}
                 >
@@ -3024,13 +3109,13 @@ function AdminAnalytics() {
                         margin: 0,
                         fontSize: 16,
                         fontWeight: 700,
-                        color: "#111827",
+                        color: "#0f172a",
                       }}
                     >
                       {aiReport.title}
                     </h3>
                     <div
-                      style={{ fontSize: 11, color: "#4b5563", marginTop: 4 }}
+                      style={{ fontSize: 11, color: "#64748b", marginTop: 4 }}
                     >
                       Generated: {aiReport.generated_at}
                     </div>
@@ -3039,7 +3124,13 @@ function AdminAnalytics() {
                     primary
                     disabled={aiPdfLoading}
                     onClick={handleDownloadAiPdf}
-                    style={{ minHeight: 40, background: "#1a4fa0" }}
+                    style={{
+                      minHeight: 40,
+                      background: "#12356b",
+                      borderRadius: 8,
+                      fontWeight: 600,
+                      boxShadow: "0 2px 6px rgba(18, 53, 107, 0.22)",
+                    }}
                   >
                     {aiPdfLoading ? "Preparing PDF..." : "Download Official PDF"}
                   </Btn>

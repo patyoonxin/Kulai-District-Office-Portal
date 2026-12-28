@@ -256,12 +256,15 @@ export const complaintAPI = {
     const params = new URLSearchParams({ page });
     if (filters.startDate) params.append('start_date', filters.startDate);
     if (filters.endDate)   params.append('end_date',   filters.endDate);
+    if (filters.status && filters.status !== 'all') {
+      params.append('status', filters.status);
+    }
     const res = await fetch(`${API_BASE_URL}/admin/complaints?${params.toString()}`, {
       headers: { Accept: 'application/json' },
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data?.message || 'Failed to load complaints');
-    // Backend admin index returns a paginator
+    // Backend admin index returns a paginator plus overall status_counts
     const rows = Array.isArray(data) ? data : (data.data || []);
     return {
       data: rows.map(normalizeComplaint),
@@ -270,6 +273,7 @@ export const complaintAPI = {
         last_page: data.last_page || 1,
         total: data.total || rows.length,
         per_page: data.per_page || 10,
+        status_counts: data.status_counts || null,
       },
     };
   },
