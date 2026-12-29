@@ -6,6 +6,7 @@ import {
   ArrowPathIcon,
 } from "@heroicons/react/24/solid";
 import { useTranslation } from "../lang/i18n";
+import ComplaintStatusCard from "../components/Chat/ComplaintStatusCard";
 
 function ChatbotPage() {
   const navigate = useNavigate();
@@ -106,24 +107,22 @@ function ChatbotPage() {
     setLoading(true);
 
     try {
-      const response = await chatbotAPI.sendMessage(userText);
+      // Recent history lets the agent understand "what about the second one?"
+      const history = messages
+        .filter((m) => m.text)
+        .slice(-10)
+        .map((m) => ({ sender: m.sender, text: m.text.slice(0, 1000) }));
 
-      const replyText = response?.data?.reply || '';
-
-      // ===============================
-      // DETECT "UNKNOWN / FAIL ANSWER"
-      // ===============================
-      const isUnknown =
-        replyText.toLowerCase().includes("contact a real agent") ||
-        replyText.toLowerCase().includes("hubungi ejen sebenar") ||
-        replyText.trim() === '';
+      const { data } = await chatbotAPI.sendMessage(userText, history);
 
       const botMessage = {
         id: Date.now() + 1,
-        text: replyText || "I'm not sure about that.",
+        text: data.reply,
         sender: 'bot',
         timestamp: new Date(),
-        showAgentButton: isUnknown,
+        complaints: data.complaints || [],
+        showAgentButton: data.needs_agent,
+        showLoginButton: data.login_required,
       };
 
       setMessages((prev) => [...prev, botMessage]);
@@ -179,7 +178,18 @@ function ChatbotPage() {
               }`}
             >
               <div className='chat-bubble-content-container'>
-              {message.text}
+              <span className="whitespace-pre-line break-words">{message.text}</span>
+              {(message.complaints || []).map((complaint) => (
+                <ComplaintStatusCard key={complaint.record_id} complaint={complaint} />
+              ))}
+              {message.showLoginButton && (
+                <button
+                  onClick={() => navigate('/login')}
+                  className="mt-3 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm"
+                >
+                  {t("login", "Log In")}
+                </button>
+              )}
               {message.showAgentButton && (
                 <button
                   onClick={() => navigate('/real-agent')}

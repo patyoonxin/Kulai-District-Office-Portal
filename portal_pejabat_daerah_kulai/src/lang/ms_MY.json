@@ -281,4 +281,11 @@
   "status_update_error": "Gagal mengemas kini status.",
   "replace": "Gantikan",
   "ai_draft_replace_title": "Gantikan teks anda?"
+  "agent-online": "Pentadbir sedang dalam talian",
+  "is-typing": "sedang menaip…",
+  "seen": "Dilihat",
+  "realtime-live": "Langsung",
+  "realtime-connecting": "Menyambung…",
+  "realtime-offline": "Luar talian",
+  "latest-admin-reply": "Balasan terkini pentadbir"
 }

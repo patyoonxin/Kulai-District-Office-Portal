@@ -32,12 +32,16 @@ import AdminRealAgent from './pages/Admin/AdminRealAgent';
 import AdminProfilePage from "./pages/Admin/AdminProfilePage";
 import AdminCategories from './pages/Admin/AdminCategories';
 
-// ── Guard: only admin role can access /admin/* ────────────────────────────────
-function AdminRoute({ component: Component }) {
+// ── Guard: admin & staff can access /admin/*; adminOnly pages block staff ──────
+function AdminRoute({ component: Component, adminOnly = false }) {
   const user = JSON.parse(localStorage.getItem('user') || '{}');
 
-  if (!user || user.role !== 'admin') {
+  if (!user || !['admin', 'staff'].includes(user.role)) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (adminOnly && user.role !== 'admin') {
+    return <Navigate to="/admin/dashboard" replace />;
   }
 
   return (
@@ -47,11 +51,11 @@ function AdminRoute({ component: Component }) {
   );
 }
 
-// ── Guard: redirect logged-in admin away from login page ─────────────────────
+// ── Guard: redirect logged-in admin/staff away from login page ───────────────
 function PublicRoute({ children }) {
   const user = JSON.parse(localStorage.getItem('user') || '{}');
 
-  if (user && user.role === 'admin') {
+  if (user && ['admin', 'staff'].includes(user.role)) {
     return <Navigate to="/admin/dashboard" replace />;
   }
 
@@ -202,7 +206,7 @@ function App() {
         <Route path="/admin/complaints/:id"  element={<AdminRoute component={AdminComplaintDetails} />} />
         <Route path="/admin/categories"      element={<AdminRoute component={AdminCategories} />} />
         <Route path="/admin/chatbot"    element={<AdminRoute component={AdminChatbot} />} />
-        <Route path="/admin/users"      element={<AdminRoute component={AdminUsers} />} />
+        <Route path="/admin/users"      element={<AdminRoute component={AdminUsers} adminOnly />} />
         <Route path="/admin/faq"        element={<AdminRoute component={AdminFAQ} />} />
         <Route path="/admin/analytics"  element={<AdminRoute component={AdminAnalytics} />} />
         <Route path="/admin/real-agent" element={<AdminRoute component={AdminRealAgent} />} />

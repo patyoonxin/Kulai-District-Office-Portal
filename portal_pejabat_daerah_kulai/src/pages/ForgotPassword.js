@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { KeyIcon } from "@heroicons/react/24/solid";
 
 export default function ForgotPassword() {
-  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const navigate = useNavigate();
@@ -14,9 +14,9 @@ export default function ForgotPassword() {
     setError("");
     try {
       await axios.post("http://127.0.0.1:8000/api/auth/forgot-password/send-otp", {
-        phone_number: phone
+        email: email
       });
-      navigate("/reset-password", { state: { phone_number: phone } });
+      navigate("/reset-password", { state: { email } });
     } catch (err) {
       setError(err.response?.data?.message || "Failed to send OTP");
     } finally {
@@ -34,7 +34,7 @@ export default function ForgotPassword() {
             <KeyIcon className="h-12 w-12 text-yellow-500" />
           </div>
           <h1 className="text-3xl font-bold text-gray-900 mb-2">Forgot Password</h1>
-          <p className="text-gray-600">Enter your phone number to receive an OTP</p>
+          <p className="text-gray-600">Enter your email to receive an OTP</p>
         </div>
 
         {/* Card */}
@@ -45,19 +45,19 @@ export default function ForgotPassword() {
           )}
 
           <div className="form-group mb-6">
-            <label className="form-label">Phone Number</label>
+            <label className="form-label">Email</label>
             <input
-              type="text"
-              placeholder="+60123456789"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              type="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               className="form-input"
             />
           </div>
 
           <button
             onClick={sendOtp}
-            disabled={loading || !phone}
+            disabled={loading || !email}
             className="btn btn-primary w-full btn-lg font-semibold"
           >
             {loading ? (

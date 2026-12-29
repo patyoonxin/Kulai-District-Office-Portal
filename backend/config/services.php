@@ -39,8 +39,8 @@ return [
     |--------------------------------------------------------------------------
     | Google Gemini
     |--------------------------------------------------------------------------
-    | Used by the Complaint Management subsystem for AI urgency levels and
-    | AI-drafted admin replies. The key never leaves the backend.
+    | Used by the AI chatbot agent, and by the Complaint Management subsystem
+    | for AI urgency levels and AI-drafted admin replies.
     */
     'gemini' => [
         'key'     => env('GEMINI_API_KEY'),
@@ -48,6 +48,8 @@ return [
         // Tried in order when the main model is overloaded (503), rate-limited (429) or unknown (404)
         'fallback_models' => env('GEMINI_FALLBACK_MODELS', 'gemini-2.5-flash-lite,gemini-2.5-flash'),
         'timeout' => (int) env('GEMINI_TIMEOUT', 10),
+        // Model used by the AI agent (must support function calling).
+        'agent_model' => env('GEMINI_AGENT_MODEL', 'gemini-2.5-flash'),
     ],
 
 ];

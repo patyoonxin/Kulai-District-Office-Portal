@@ -7,6 +7,7 @@ use App\Http\Controllers\FaqController;
 use App\Http\Controllers\ChatbotController;
 use App\Http\Controllers\ChatConversationController;
 use App\Http\Controllers\ChatMessageController;
+use App\Http\Controllers\EscalationController;
 use App\Http\Controllers\UserComplaintController;
 use App\Http\Controllers\AdminComplaintController;
 use App\Http\Controllers\ComplaintCategoryController;
@@ -35,7 +36,7 @@ Route::post('/chat', [ChatbotController::class, 'chat']);
 
 //Real Agent Chat conversation and message routes
 Route::post('/conversations', [ChatConversationController::class, 'store']);
-Route::get('/conversations', [ChatConversationController::class, 'index']);
+Route::get('/conversations', [ChatConversationController::class, 'index'])->middleware(['auth:sanctum', 'admin']);
 Route::get('/conversations/{id}', [ChatConversationController::class, 'show']);
 Route::post('/messages', [ChatMessageController::class, 'store']);
 Route::get('/messages/{conversationId}', [ChatMessageController::class, 'index']);
@@ -201,13 +202,29 @@ Route::post('/chat', [ChatbotController::class, 'chat']);
 
 //Real Agent Chat conversation and message routes
 Route::post('/conversations', [ChatConversationController::class, 'store']);
-Route::get('/conversations', [ChatConversationController::class, 'index']);
+Route::get('/conversations', [ChatConversationController::class, 'index'])->middleware(['auth:sanctum', 'admin']);
 Route::get('/conversations/has/{userId}', [ChatConversationController::class, 'hasConversation']);
 Route::get('/conversations/{id}', [ChatConversationController::class, 'show']);
 
 Route::post('/messages', [ChatMessageController::class, 'store']);
 Route::get('/messages/{conversationId}', [ChatMessageController::class, 'index']);
 Route::patch('/messages/{conversationId}/read', [ChatMessageController::class, 'markAsRead']);
+
+/*
+|--------------------------------------------------------------------------
+| AI-Powered Escalation Intelligence (AI Chatbot Subsystem V2)
+|--------------------------------------------------------------------------
+| Citizen sends the AI chatbot transcript at hand-off; admins read the AI
+| classification, extracted information and conversation summary.
+*/
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/conversations/{id}/handoff', [EscalationController::class, 'handoff']);
+
+    Route::middleware('admin')->group(function () {
+        Route::get('/admin/conversations/{id}/insights', [EscalationController::class, 'show']);
+        Route::post('/admin/conversations/{id}/insights', [EscalationController::class, 'refresh']);
+    });
+});
 
 //Auth routes
 Route::post('/register', [AuthController::class, 'register']);
@@ -228,11 +245,20 @@ Route::put('/admin/profile', [AdminProfileController::class, 'update']);
 Route::post('/admin/change-password', [AdminProfileController::class, 'changePassword']);
 
 // Admin users
-Route::get('/admin/users', [AdminUserController::class, 'index']);
+/*Route::get('/admin/users', [AdminUserController::class, 'index']);
 Route::put('/admin/users/{id}', [AdminUserController::class, 'update']);
 Route::patch('/admin/users/{id}/role', [AdminUserController::class, 'updateRole']);
-Route::delete('/admin/users/{id}', [AdminUserController::class, 'destroy']);
+Route::delete('/admin/users/{id}', [AdminUserController::class, 'destroy']); */
 Route::middleware('auth:sanctum')->get('/admin/profile', [AdminProfileController::class, 'getProfile']);
+
+// User Management — Admin only (Staff blocked)
+Route::middleware(['auth:sanctum', 'admin'])->prefix('admin/users')->group(function () {
+    Route::get('/', [AdminUserController::class, 'index']);
+    Route::post('/', [AdminUserController::class, 'store']);
+    Route::put('/{id}', [AdminUserController::class, 'update']);
+    Route::patch('/{id}/role', [AdminUserController::class, 'updateRole']);
+    Route::delete('/{id}', [AdminUserController::class, 'destroy']);
+});
 
 // Dashboard stats
 Route::get('/dashboard/stats', [DashboardController::class, 'stats']);
@@ -240,7 +266,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AdminUserController::class, 'me']);
 
     Route::get('/users', [AdminUserController::class, 'index']);
-    Route::post('/admin/users', [AdminUserController::class, 'store']);
+    //Route::post('/admin/users', [AdminUserController::class, 'store']);
     Route::put('/users/{id}', [AdminUserController::class, 'update']);
     Route::patch('/users/{id}/role', [AdminUserController::class, 'updateRole']);
     Route::delete('/users/{id}', [AdminUserController::class, 'destroy']);
