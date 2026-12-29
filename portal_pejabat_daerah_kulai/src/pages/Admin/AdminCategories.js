@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Card, SectionHeader, Badge, Btn, IconBtn,
-  SearchBar, DataTable,
+  SearchBar, DataTable, UrgencyBadge,
 } from '../../components/Admin/AdminUI';
 import { categoryAPI } from '../../services/api';
 import { useTranslation } from '../../lang/i18n';
@@ -26,7 +26,14 @@ function AdminCategories() {
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [formData, setFormData] = useState({ name: '', description: '', synonyms: [], is_active: true });
+  const [formData, setFormData] = useState({ name: '', description: '', synonyms: [], is_active: true, default_priority: 'Medium' });
+
+  // ADP2 V2 — category default priority labels
+  const URGENCY_LABELS = {
+    High:   t('urgency_high', 'High'),
+    Medium: t('urgency_medium', 'Medium'),
+    Low:    t('urgency_low', 'Low'),
+  };
   const [synonymInput, setSynonymInput] = useState('');
   const [saving, setSaving] = useState(false);
   const [nameError, setNameError] = useState('');
@@ -57,7 +64,7 @@ function AdminCategories() {
 
   const openAdd = () => {
     setEditingId(null);
-    setFormData({ name: '', description: '', synonyms: [], is_active: true });
+    setFormData({ name: '', description: '', synonyms: [], is_active: true, default_priority: 'Medium' });
     setSynonymInput('');
     setNameError('');
     setSaveError('');
@@ -71,6 +78,7 @@ function AdminCategories() {
       description: category.description || '',
       synonyms: Array.isArray(category.synonyms) ? category.synonyms : [],
       is_active: category.is_active ?? true,
+      default_priority: category.default_priority || 'Medium',
     });
     setSynonymInput('');
     setNameError('');
@@ -125,15 +133,19 @@ function AdminCategories() {
       render: (v) => <span style={{ fontWeight: 500, color: '#1a1a1a' }}>{v}</span>,
     },
     {
-      key: 'description', label: t('description', 'Description'), width: '40%',
+      key: 'description', label: t('description', 'Description'), width: '32%',
       render: (v) => <span style={{ color: '#555450' }}>{v || '-'}</span>,
     },
     {
-      key: 'is_active', label: t('status', 'Status'), width: '15%',
+      key: 'default_priority', label: t('default_priority', 'Default Priority'), width: '13%',
+      render: (v) => <UrgencyBadge level={v || 'Medium'} label={URGENCY_LABELS[v || 'Medium']} />,
+    },
+    {
+      key: 'is_active', label: t('status', 'Status'), width: '12%',
       render: (v) => v ? <Badge variant="success">{t('active', 'Active')}</Badge> : <Badge variant="gray">{t('inactive', 'Inactive')}</Badge>,
     },
     {
-      key: 'actions', label: '', width: '20%',
+      key: 'actions', label: '', width: '18%',
       render: (_, row) => (
         <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
           <IconBtn title={t('edit', 'Edit')} onClick={() => openEdit(row)}><EditIcon /></IconBtn>
@@ -261,6 +273,28 @@ function AdminCategories() {
                     style={{ border: 'none', outline: 'none', fontSize: 13, flex: 1, minWidth: 120, background: 'transparent' }}
                   />
                 </div>
+              </div>
+              {/* ADP2 V2 — default priority used when AI cannot assess urgency */}
+              <div style={{ marginBottom: 12 }}>
+                <label htmlFor="default_priority" style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6, color: '#374151' }}>
+                  {t('default_priority', 'Default Priority')}
+                </label>
+                <p style={{ margin: '0 0 6px', fontSize: 12, color: '#9ca3af' }}>
+                  {t('default_priority_hint', 'Used when the AI cannot assess the urgency of a complaint.')}
+                </p>
+                <select
+                  id="default_priority"
+                  value={formData.default_priority}
+                  onChange={(e) => setFormData({ ...formData, default_priority: e.target.value })}
+                  style={{
+                    width: '100%', padding: '8px 10px', borderRadius: 6,
+                    border: '1px solid #d1d5db', fontSize: 13, outline: 'none', background: '#fff',
+                  }}
+                >
+                  <option value="High">{URGENCY_LABELS.High}</option>
+                  <option value="Medium">{URGENCY_LABELS.Medium}</option>
+                  <option value="Low">{URGENCY_LABELS.Low}</option>
+                </select>
               </div>
               <div style={{ marginBottom: 20, display: 'flex', alignItems: 'center', gap: 8 }}>
                 <input

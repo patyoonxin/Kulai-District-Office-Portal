@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Card, Avatar, Btn, IconBtn, StatusBadge,
-  SearchBar, Tabs, MetricCard,
+  SearchBar, Tabs, MetricCard, UrgencyBadge,
 } from '../../components/Admin/AdminUI';
 import { complaintAPI } from '../../services/api';
 import { useTranslation } from '../../lang/i18n';
@@ -37,6 +37,9 @@ function AdminComplaints() {
   const [pendingRange, setPendingRange] = useState({ start: '', end: '' });
   const [showDatePicker, setShowDatePicker] = useState(false);
   const datePickerRef = useRef(null);
+  // ADP2 V2 — urgency filter + sort (applied server-side across all pages)
+  const [priorityFilter, setPriorityFilter] = useState('');
+  const [sortBy, setSortBy]                 = useState('newest');
 
   /* Load complaints from the Laravel backend with pagination */
   const loadComplaints = async (targetPage = 1, range) => {
@@ -47,6 +50,8 @@ function AdminComplaints() {
       const res = await complaintAPI.getAllComplaints(targetPage, {
         startDate: activeRange.start || undefined,
         endDate: activeRange.end || undefined,
+        priority: priorityFilter || undefined,
+        sort: sortBy,
       });
       setComplaints(res.data);
       setPagination(res.meta || { current_page: 1, last_page: 1, total: res.data.length, per_page: 10 });
@@ -58,7 +63,14 @@ function AdminComplaints() {
     }
   };
 
-  useEffect(() => { loadComplaints(1); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Initial load, and reload from page 1 whenever the urgency filter/sort changes
+  useEffect(() => { loadComplaints(1); }, [priorityFilter, sortBy]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const URGENCY_LABELS = {
+    High:   t('urgency_high', 'High'),
+    Medium: t('urgency_medium', 'Medium'),
+    Low:    t('urgency_low', 'Low'),
+  };
 
   /* Close date picker popup on click outside */
   useEffect(() => {
@@ -115,7 +127,7 @@ function AdminComplaints() {
       render: (v) => <span style={{ color: '#9ca3af', fontSize: 11, whiteSpace: 'nowrap' }}>{v}</span>,
     },
     {
-      key: 'title', label: t('title', 'Title'), width: '30%',
+      key: 'title', label: t('title', 'Title'), width: '24%',
       render: (v) => (
         <span style={{
           fontWeight: 500, color: '#111827',
@@ -133,7 +145,11 @@ function AdminComplaints() {
       render: (v) => <span style={{ color: '#6b7280' }}>{v}</span>,
     },
     {
-      key: 'user', label: t('submitted_by', 'Submitted by'), width: '16%',
+      key: 'priority', label: t('urgency', 'Urgency'), width: '10%',
+      render: (v) => <UrgencyBadge level={v} label={URGENCY_LABELS[v]} />,
+    },
+    {
+      key: 'user', label: t('submitted_by', 'Submitted by'), width: '14%',
       render: (u) => {
         const name = u?.name || 'Unknown';
         return (
@@ -153,7 +169,7 @@ function AdminComplaints() {
       ),
     },
     {
-      key: 'status', label: t('status', 'Status'), width: '14%',
+      key: 'status', label: t('status', 'Status'), width: '12%',
       render: (v) => <StatusBadge status={UI_TO_DISPLAY[v] || v} />,
     },
     {
@@ -238,12 +254,12 @@ function AdminComplaints() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
           <Tabs tabs={STATUS_TABS} active={tab} onChange={setTab} />
           <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-            <Btn small onClick={loadComplaints}>{t('refresh', 'Refresh')}</Btn>
+            <Btn small onClick={() => loadComplaints(page)}>{t('refresh', 'Refresh')}</Btn>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 12 }}>
-          <div style={{ flex: 1 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 260px', minWidth: 0 }}>
             <SearchBar
               placeholder={t('placeholder_search_admin_complaint', 'Search by title, description, category, user, location, or record ID...')}
               value={search}
@@ -251,6 +267,41 @@ function AdminComplaints() {
               onClear={() => setSearch('')}
             />
           </div>
+
+          {/* ── ADP2 V2: Urgency filter ── */}
+          <select
+            aria-label={t('urgency', 'Urgency')}
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value)}
+            style={{
+              ...toolbarSelectStyle,
+              borderColor: priorityFilter ? '#2563eb' : '#e5e7eb',
+              background: priorityFilter ? '#eff6ff' : '#fff',
+              color: priorityFilter ? '#2563eb' : '#6b7280',
+            }}
+          >
+            <option value="">{t('all_urgency', 'All Urgency')}</option>
+            <option value="High">{URGENCY_LABELS.High}</option>
+            <option value="Medium">{URGENCY_LABELS.Medium}</option>
+            <option value="Low">{URGENCY_LABELS.Low}</option>
+          </select>
+
+          {/* ── ADP2 V2: Sort ── */}
+          <select
+            aria-label={t('sort_urgency', 'Highest urgency first')}
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            style={{
+              ...toolbarSelectStyle,
+              borderColor: sortBy === 'urgency' ? '#2563eb' : '#e5e7eb',
+              background: sortBy === 'urgency' ? '#eff6ff' : '#fff',
+              color: sortBy === 'urgency' ? '#2563eb' : '#6b7280',
+            }}
+          >
+            <option value="newest">{t('sort_newest', 'Newest first')}</option>
+            <option value="urgency">{t('sort_urgency', 'Highest urgency first')}</option>
+            <option value="oldest">{t('sort_oldest', 'Oldest first')}</option>
+          </select>
 
           {/* ── Date Range Picker ── */}
           <div style={{ position: 'relative', flexShrink: 0 }} ref={datePickerRef}>
@@ -371,7 +422,7 @@ function AdminComplaints() {
         ) : filtered.length === 0 ? (
           <div style={{ padding: '48px 0', textAlign: 'center' }}>
             <p style={{ fontWeight: 600, color: '#6b7280', margin: '0 0 6px', fontSize: 13 }}>
-              {(search || dateRange.start || dateRange.end)
+              {(search || dateRange.start || dateRange.end || priorityFilter)
                 ? t('no_search_results', 'No results match your current filters.')
                 : t('no_complaints_yet', 'No complaints submitted yet.')}
             </p>
@@ -451,5 +502,13 @@ function AdminComplaints() {
     </div>
   );
 }
+
+/* Matches the date-range trigger button styling */
+const toolbarSelectStyle = {
+  padding: '7px 10px', fontSize: 11, fontWeight: 500,
+  border: '1px solid #e5e7eb', borderRadius: 7,
+  background: '#fff', color: '#6b7280',
+  cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0,
+};
 
 export default AdminComplaints;

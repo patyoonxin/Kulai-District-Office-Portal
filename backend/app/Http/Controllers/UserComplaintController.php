@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Complaint;
+use App\Models\ComplaintCategory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -90,7 +91,22 @@ class UserComplaintController extends Controller
         | Associates the complaint with the currently authenticated user.
         | The category is the user-selected value from the dynamic categories.
         */
-        $categoryModel = \App\Models\ComplaintCategory::where('name', $validated['category'])->first();
+        $categoryModel = ComplaintCategory::where('name', $validated['category'])->first();
+
+        /*
+        |--------------------------------------------------------------------------
+        | ADP2 V2 — AI Urgency Level (internal, never shown to the user)
+        |--------------------------------------------------------------------------
+        | Gemini suggests High / Medium / Low. If it fails, times out or answers
+        | anything else, the category's default priority is used instead, so the
+        | submission always succeeds and always has an urgency level.
+        */
+        [$priority, $prioritySource] = $this->determineUrgency(
+            $validated['title'],
+            $validated['description'],
+            $validated['category'],
+            $categoryModel
+        );
 
         $complaint = Complaint::create([
             'record_id'    => $recordId,
@@ -102,11 +118,14 @@ class UserComplaintController extends Controller
             'location'     => $validated['location'],
             'attachments'  => $attachmentUrls,
             'status'       => 'Pending',
+            'priority'            => $priority,
+            'priority_source'     => $prioritySource,
+            'priority_updated_at' => now(),
         ]);
 
         return response()->json([
             'message'    => 'Complaint submitted successfully.',
-            'complaint'  => $complaint->load('user'),
+            'complaint'  => $complaint->load('user')->hideInternalFields(),
         ], 201);
     }
 
@@ -131,10 +150,13 @@ class UserComplaintController extends Controller
             return response()->json(['message' => 'user_id is required.'], 422);
         }
 
-        $complaints = Complaint::with(['responses.admin'])
+        $complaints = Complaint::with(['responses.admin', 'responses.photos'])
             ->where('user_id', $userId)
             ->orderBy('created_at', 'desc')
             ->get();
+
+        // Urgency is internal to administrators
+        $complaints->each->hideInternalFields();
 
         return response()->json($complaints);
     }
@@ -151,7 +173,7 @@ class UserComplaintController extends Controller
      */
     public function show(Request $request, int $id): JsonResponse
     {
-        $query = Complaint::with(['user', 'responses.admin'])->where('id', $id);
+        $query = Complaint::with(['user', 'responses.admin', 'responses.photos'])->where('id', $id);
 
         // Optional ownership check when user_id is supplied
         if ($userId = $request->query('user_id') ?? optional($request->user())->id) {
@@ -160,7 +182,8 @@ class UserComplaintController extends Controller
 
         $complaint = $query->firstOrFail();
 
-        return response()->json($complaint);
+        // Urgency is internal to administrators
+        return response()->json($complaint->hideInternalFields());
     }
 
     /**
@@ -208,6 +231,7 @@ class UserComplaintController extends Controller
         }
 
         $complaints = $query->orderBy('created_at', 'desc')->get();
+        $complaints->each->hideInternalFields();
 
         return response()->json($complaints);
     }
@@ -249,5 +273,31 @@ class UserComplaintController extends Controller
                 'debug'   => $e->getMessage(),
             ], 503);
         }
+    }
+
+    /**
+     * ADP2 V2 — decide the urgency level for a new complaint.
+     *
+     * @return array{0:string,1:string} [priority, priority_source]
+     */
+    private function determineUrgency(string $title, string $description, string $categoryName, ?ComplaintCategory $category): array
+    {
+        try {
+            $suggested = (new GeminiService())->suggestUrgency($title, $description, $categoryName);
+
+            if (in_array($suggested, Complaint::PRIORITIES, true)) {
+                return [$suggested, Complaint::PRIORITY_SOURCE_AI];
+            }
+        } catch (\Throwable $e) {
+            // Never block a submission because the AI is unavailable.
+            Log::warning('Gemini urgency unavailable, using category default: ' . $e->getMessage());
+        }
+
+        $default = $category?->default_priority;
+
+        return [
+            in_array($default, Complaint::PRIORITIES, true) ? $default : Complaint::DEFAULT_PRIORITY,
+            Complaint::PRIORITY_SOURCE_CATEGORY,
+        ];
     }
 }

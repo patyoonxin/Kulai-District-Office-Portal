@@ -20,6 +20,7 @@ class ComplaintCategory extends Model
         'name',
         'description',
         'synonyms',
+        'default_priority',
         'is_active',
     ];
 

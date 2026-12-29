@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { complaintAPI, categoryAPI } from "../services/api";
 import { useTranslation } from "../lang/i18n";
 import {
@@ -94,6 +95,34 @@ function ComplaintsPage() {
     fetchComplaints();
     fetchCategories();
   }, []);
+
+  /*
+   * ADP2 V2 — opened from the notification bell (/complaints?open=<id>):
+   * load the latest version of that complaint and show its details modal.
+   */
+  const [searchParams, setSearchParams] = useSearchParams();
+  const openId = searchParams.get("open");
+  useEffect(() => {
+    if (!openId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await complaintAPI.getComplaintStatus(openId);
+        if (!cancelled) {
+          setShowForm(false);
+          setSelectedComplaint(res.data);
+        }
+      } catch (error) {
+        console.error("Error opening complaint from notification:", error);
+      } finally {
+        if (!cancelled) {
+          setSearchParams({}, { replace: true });
+          fetchComplaints(); // reflect the latest status in the list too
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [openId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchCategories = async () => {
     try {
@@ -437,6 +466,31 @@ function ComplaintsPage() {
                               <p className="text-gray-900 whitespace-pre-wrap">
                                 {r.message}
                               </p>
+
+                              {/* ADP2 V2 — resolution evidence uploaded by the office */}
+                              {Array.isArray(r.photos) && r.photos.length > 0 && (
+                                <div className="mt-3">
+                                  <p className="text-xs font-semibold text-green-800 mb-2">
+                                    {t("resolution_evidence", "Resolution evidence")}
+                                  </p>
+                                  <div className="flex flex-wrap gap-2">
+                                    {r.photos.map((p) => (
+                                      <a
+                                        key={p.id}
+                                        href={p.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                      >
+                                        <img
+                                          src={p.url}
+                                          alt={p.original_name || t("resolution_evidence", "Resolution evidence")}
+                                          className="w-24 h-24 object-cover rounded-lg border border-green-200 hover:opacity-90 transition-opacity"
+                                        />
+                                      </a>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           ))}
                         </div>
