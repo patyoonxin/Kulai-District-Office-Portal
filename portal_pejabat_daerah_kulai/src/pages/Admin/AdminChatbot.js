@@ -12,7 +12,6 @@ import {
 import {
   Card,
   SectionHeader,
-  MetricCard,
   Btn,
 } from "../../components/Admin/AdminUI";
 
@@ -321,9 +320,11 @@ function AdminChatbot() {
   if (error) {
     return (
       <div
+        role="alert"
         style={{
-          background: "#fcebeb",
-          borderRadius: 10,
+          background: "#fef2f2",
+          border: "1px solid #fecaca",
+          borderRadius: 12,
           padding: 24,
           textAlign: "center",
         }}
@@ -332,14 +333,18 @@ function AdminChatbot() {
           style={{
             fontSize: 14,
             fontWeight: 600,
-            color: "#a32d2d",
-            marginBottom: 8,
+            color: "#991b1b",
+            marginBottom: 10,
           }}
         >
-          ⚠ {error}
+          {error}
         </div>
-        <Btn primary onClick={fetchAnalytics}>
-          Cuba semula
+        <Btn
+          primary
+          onClick={fetchAnalytics}
+          style={{ background: "#12356b", borderRadius: 8 }}
+        >
+          Retry
         </Btn>
       </div>
     );
@@ -349,71 +354,140 @@ function AdminChatbot() {
     return (
       <div
         style={{
-          background: "#f8f7f4",
-          borderRadius: 10,
+          background: "#f8fafc",
+          border: "1px solid #e2e8f0",
+          borderRadius: 14,
           padding: 40,
           textAlign: "center",
         }}
       >
-        <div style={{ fontSize: 40, marginBottom: 12 }}>💬</div>
-        <div style={{ fontSize: 14, fontWeight: 600, color: "#1a1a1a" }}>
+        <div style={{ fontSize: 15, fontWeight: 700, color: "#0f172a" }}>
           No chatbot data available
         </div>
-        <div style={{ fontSize: 12, color: "#888780", marginTop: 4 }}>
-          Check back once users have started chatbot conversations.
+        <div style={{ fontSize: 12, color: "#64748b", marginTop: 6 }}>
+          Check back once citizens have started chatbot conversations.
         </div>
       </div>
     );
   }
 
+  const cardStyle = {
+    borderRadius: 14,
+    border: "1px solid #e2e8f0",
+    boxShadow: "0 1px 3px rgba(15, 23, 42, 0.05)",
+  };
+
+  const primaryBtnStyle = {
+    background: "#12356b",
+    borderRadius: 8,
+    fontWeight: 600,
+    boxShadow: "0 2px 6px rgba(18, 53, 107, 0.2)",
+  };
+
   return (
     <div>
-      {/* UC022 A1: Metrics */}
+      {/* UC022 A1: 4-Card Elevated KPI Strip */}
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(4, minmax(0,1fr))",
-          gap: 12,
-          marginBottom: 20,
+          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gap: 14,
+          marginBottom: 18,
         }}
       >
-        <MetricCard
-          label="Total conversations"
-          value={loading ? "…" : total}
-          sub={`${stats.open} active sessions`}
-          subColor="up"
-        />
-        <MetricCard
-          label="Total messages"
-          value={loading ? "…" : totalMsgs}
-          sub={`${userMsgs} from users`}
-          subColor="neu"
-        />
-        <MetricCard
-          label="Admin replies"
-          value={loading ? "…" : adminReps}
-          sub={`${stats.closed} sessions closed`}
-          subColor="neu"
-        />
-        <MetricCard
-          label="Pending sessions"
-          value={loading ? "…" : stats.pending}
-          sub={stats.pending > 0 ? "Need attention" : "All processed"}
-          subColor={stats.pending > 0 ? "down" : "up"}
-        />
+        {[
+          {
+            label: "Total Conversations",
+            value: loading ? "..." : total,
+            sub: `${stats.open} active sessions`,
+            accent: "#12356b",
+            valueColor: "#0f172a",
+            subColor: "#15803d",
+          },
+          {
+            label: "Total Messages",
+            value: loading ? "..." : totalMsgs,
+            sub: `${userMsgs} from citizens`,
+            accent: "#1d4ed8",
+            valueColor: "#1d4ed8",
+            subColor: "#475569",
+          },
+          {
+            label: "Admin Replies",
+            value: loading ? "..." : adminReps,
+            sub: `${stats.closed} sessions closed`,
+            accent: "#15803d",
+            valueColor: "#15803d",
+            subColor: "#475569",
+          },
+          {
+            label: "Pending Sessions",
+            value: loading ? "..." : stats.pending,
+            sub: stats.pending > 0 ? "Needs attention" : "All processed",
+            accent: stats.pending > 0 ? "#b91c1c" : "#15803d",
+            valueColor: stats.pending > 0 ? "#b91c1c" : "#15803d",
+            subColor: stats.pending > 0 ? "#b91c1c" : "#15803d",
+          },
+        ].map((card) => (
+          <div
+            key={card.label}
+            style={{
+              background: "#ffffff",
+              border: "1px solid #e2e8f0",
+              borderTop: `3px solid ${card.accent}`,
+              borderRadius: 12,
+              padding: "16px 18px",
+              boxShadow: "0 1px 3px rgba(15, 23, 42, 0.05)",
+            }}
+          >
+            <div
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                color: "#64748b",
+                textTransform: "uppercase",
+                letterSpacing: "0.05em",
+                marginBottom: 8,
+              }}
+            >
+              {card.label}
+            </div>
+            <div
+              style={{
+                fontSize: 26,
+                fontWeight: 700,
+                color: card.valueColor,
+                lineHeight: 1.15,
+                fontVariantNumeric: "tabular-nums",
+              }}
+            >
+              {card.value}
+            </div>
+            <div
+              style={{
+                fontSize: 12,
+                color: card.subColor,
+                marginTop: 6,
+                fontWeight: 500,
+              }}
+            >
+              {card.sub}
+            </div>
+          </div>
+        ))}
       </div>
 
       {/* Row: Common questions + Daily chart */}
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "1fr 1fr",
+          gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))",
           gap: 16,
           marginBottom: 16,
         }}
       >
-        <Card>
-          <SectionHeader title="Common user questions" />
+        <Card style={cardStyle}>
+          <SectionHeader title="Common User Questions" />
           {loading ? (
             <div
               style={{
@@ -421,7 +495,7 @@ function AdminChatbot() {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                color: "#aaa",
+                color: "#64748b",
                 fontSize: 12,
               }}
             >
@@ -434,193 +508,225 @@ function AdminChatbot() {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                color: "#aaa",
+                color: "#64748b",
                 fontSize: 12,
               }}
             >
-              Tiada data
+              No data available.
             </div>
           ) : (
-            <table
+            <div
               style={{
-                width: "100%",
-                borderCollapse: "collapse",
-                fontSize: 12,
+                overflowX: "auto",
+                border: "1px solid #e2e8f0",
+                borderRadius: 10,
               }}
             >
-              <thead>
-                <tr>
-                  {["Message", "Frequency", "%"].map((h) => (
-                    <th
-                      key={h}
-                      style={{
-                        textAlign: "left",
-                        padding: "6px 8px",
-                        fontSize: 11,
-                        fontWeight: 600,
-                        color: "#888780",
-                        borderBottom: "1px solid #eceae4",
-                      }}
-                    >
-                      {h}
-                    </th>
+              <table
+                style={{
+                  width: "100%",
+                  borderCollapse: "collapse",
+                  fontSize: 12,
+                }}
+              >
+                <thead>
+                  <tr
+                    style={{
+                      background: "#f8fafc",
+                      borderBottom: "1px solid #e2e8f0",
+                    }}
+                  >
+                    {["Topic", "Frequency", "Share"].map((h) => (
+                      <th
+                        key={h}
+                        style={{
+                          textAlign: "left",
+                          padding: "9px 12px",
+                          fontSize: 11,
+                          fontWeight: 700,
+                          color: "#334155",
+                          textTransform: "uppercase",
+                          letterSpacing: "0.04em",
+                        }}
+                      >
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {questions.map((q, i) => (
+                    <React.Fragment key={i}>
+                      <tr
+                        onClick={() =>
+                          setExpandedCategory(
+                            expandedCategory === q.topic ? null : q.topic,
+                          )
+                        }
+                        style={{
+                          borderBottom:
+                            expandedCategory === q.topic
+                              ? "none"
+                              : i < questions.length - 1
+                                ? "1px solid #f1f5f9"
+                                : "none",
+                          cursor: "pointer",
+                          background:
+                            expandedCategory === q.topic
+                              ? "#eff6ff"
+                              : "#ffffff",
+                        }}
+                      >
+                        <td
+                          style={{
+                            padding: "10px 12px",
+                            color:
+                              expandedCategory === q.topic
+                                ? "#12356b"
+                                : "#0f172a",
+                            fontWeight: expandedCategory === q.topic ? 700 : 500,
+                          }}
+                        >
+                          <span style={{ marginRight: 6, fontSize: 9, color: "#64748b" }}>
+                            {expandedCategory === q.topic ? "▼" : "▶"}
+                          </span>
+                          {q.topic}
+                        </td>
+                        <td
+                          style={{
+                            padding: "10px 12px",
+                            color: "#334155",
+                            fontWeight: 600,
+                            fontVariantNumeric: "tabular-nums",
+                          }}
+                        >
+                          {q.count}
+                        </td>
+                        <td
+                          style={{
+                            padding: "10px 12px",
+                            fontWeight: 700,
+                            color: i < 2 ? "#12356b" : "#64748b",
+                            fontVariantNumeric: "tabular-nums",
+                          }}
+                        >
+                          {q.pct}
+                        </td>
+                      </tr>
+                      {expandedCategory === q.topic &&
+                        q.messages &&
+                        q.messages.length > 0 && (
+                          <tr>
+                            <td
+                              colSpan={3}
+                              style={{
+                                padding: "6px 12px 12px 26px",
+                                background: "#eff6ff",
+                                borderBottom:
+                                  i < questions.length - 1
+                                    ? "1px solid #bfdbfe"
+                                    : "none",
+                              }}
+                            >
+                              <div
+                                style={{
+                                  fontSize: 11,
+                                  fontWeight: 600,
+                                  color: "#475569",
+                                  marginBottom: 6,
+                                }}
+                              >
+                                Sample queries in this category:
+                              </div>
+                              <div
+                                style={{
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  gap: 5,
+                                }}
+                              >
+                                {q.messages.map((msg, j) => (
+                                  <div
+                                    key={j}
+                                    style={{
+                                      background: "#ffffff",
+                                      border: "1px solid #cbd5e1",
+                                      borderRadius: 7,
+                                      padding: "6px 10px",
+                                      fontSize: 11,
+                                      color: "#0f172a",
+                                    }}
+                                  >
+                                    {msg}
+                                  </div>
+                                ))}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                    </React.Fragment>
                   ))}
-                </tr>
-              </thead>
-              <tbody>
-                {questions.map((q, i) => (
-                  <React.Fragment key={i}>
-                    <tr
-                      onClick={() =>
-                        setExpandedCategory(
-                          expandedCategory === q.topic ? null : q.topic,
-                        )
-                      }
-                      style={{
-                        borderBottom:
-                          expandedCategory === q.topic
-                            ? "none"
-                            : i < questions.length - 1
-                              ? "1px solid #f1efe8"
-                              : "none",
-                        cursor: "pointer",
-                        background:
-                          expandedCategory === q.topic
-                            ? "#f0f4fc"
-                            : "transparent",
-                      }}
-                    >
-                      <td
-                        style={{
-                          padding: "7px 8px",
-                          color:
-                            expandedCategory === q.topic ? "#1a4fa0" : "#333",
-                          fontWeight: expandedCategory === q.topic ? 700 : 400,
-                        }}
-                      >
-                        <span style={{ marginRight: 5, fontSize: 9 }}>
-                          {expandedCategory === q.topic ? "▼" : "▶"}
-                        </span>
-                        {q.topic}
-                      </td>
-                      <td
-                        style={{
-                          padding: "7px 8px",
-                          color: "#555",
-                          fontWeight: 600,
-                        }}
-                      >
-                        {q.count}
-                      </td>
-                      <td
-                        style={{
-                          padding: "7px 8px",
-                          fontWeight: 600,
-                          color: i < 2 ? "#1a4fa0" : "#888780",
-                        }}
-                      >
-                        {q.pct}
-                      </td>
-                    </tr>
-                    {expandedCategory === q.topic &&
-                      q.messages &&
-                      q.messages.length > 0 && (
-                        <tr>
-                          <td
-                            colSpan={3}
-                            style={{
-                              padding: "4px 8px 12px 24px",
-                              background: "#f0f4fc",
-                              borderBottom:
-                                i < questions.length - 1
-                                  ? "1px solid #d8e4f5"
-                                  : "none",
-                            }}
-                          >
-                            <div
-                              style={{
-                                fontSize: 11,
-                                color: "#888780",
-                                marginBottom: 6,
-                              }}
-                            >
-                              Contoh queries dalam kategori ini:
-                            </div>
-                            <div
-                              style={{
-                                display: "flex",
-                                flexDirection: "column",
-                                gap: 4,
-                              }}
-                            >
-                              {q.messages.map((msg, j) => (
-                                <div
-                                  key={j}
-                                  style={{
-                                    background: "#fff",
-                                    border: "1px solid #d3d1c7",
-                                    borderRadius: 6,
-                                    padding: "5px 10px",
-                                    fontSize: 11,
-                                    color: "#333",
-                                  }}
-                                >
-                                  {msg}
-                                </div>
-                              ))}
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                  </React.Fragment>
-                ))}
-              </tbody>
-            </table>
+                </tbody>
+              </table>
+            </div>
           )}
         </Card>
 
-        <Card>
-          <SectionHeader title="Chatbot sessions (30 days)" />
+        <Card style={cardStyle}>
+          <SectionHeader title="Chatbot Sessions (30 Days)" />
           {loading ? (
             <div
               style={{
-                height: 180,
+                height: 200,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                color: "#aaa",
+                color: "#64748b",
                 fontSize: 12,
               }}
             >
               Loading...
             </div>
           ) : (
-            <ResponsiveContainer width="100%" height={180}>
+            <ResponsiveContainer width="100%" height={200}>
               <BarChart data={daily} barSize={22}>
                 <CartesianGrid
                   strokeDasharray="3 3"
-                  stroke="#f1efe8"
+                  stroke="#f1f5f9"
                   vertical={false}
                 />
                 <XAxis
                   dataKey="day"
-                  tick={{ fontSize: 11, fill: "#aaa89e" }}
-                  axisLine={false}
+                  tick={{ fontSize: 11, fill: "#64748b" }}
+                  axisLine={{ stroke: "#e2e8f0" }}
                   tickLine={false}
                 />
                 <YAxis
-                  tick={{ fontSize: 11, fill: "#aaa89e" }}
-                  axisLine={false}
+                  tick={{ fontSize: 11, fill: "#64748b" }}
+                  axisLine={{ stroke: "#e2e8f0" }}
                   tickLine={false}
                   allowDecimals={false}
+                  width={28}
                 />
                 <Tooltip
-                  contentStyle={{ fontSize: 12, borderRadius: 8 }}
+                  contentStyle={{
+                    fontSize: 12,
+                    borderRadius: 10,
+                    border: "1px solid #cbd5e1",
+                    boxShadow: "0 4px 12px rgba(15, 23, 42, 0.08)",
+                  }}
                   formatter={(v) => [`${v} sessions`]}
                 />
-                <Bar dataKey="sessions" radius={[3, 3, 0, 0]}>
+                <Bar dataKey="sessions" radius={[4, 4, 0, 0]}>
                   {daily.map((_, i) => (
-                    <Cell key={i} fill={DAY_COLORS[i] ?? "#b5d4f4"} />
+                    <Cell
+                      key={i}
+                      fill={
+                        i === daily.length - 1
+                          ? "#12356b"
+                          : DAY_COLORS[i] ?? "#93c5fd"
+                      }
+                    />
                   ))}
                 </Bar>
               </BarChart>
@@ -630,13 +736,13 @@ function AdminChatbot() {
       </div>
 
       {/* UC023: Recent chatbot conversations (AI interpreted) */}
-      <Card style={{ marginBottom: 16 }}>
+      <Card style={{ ...cardStyle, marginBottom: 16 }}>
         <SectionHeader
-          title="Recent chatbot conversations (AI interpreted)"
+          title="Recent Chatbot Conversations (AI Interpreted)"
           right={
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               {interpError && (
-                <span style={{ fontSize: 11, color: "#a32d2d" }}>
+                <span style={{ fontSize: 11, color: "#991b1b" }}>
                   {interpError}
                 </span>
               )}
@@ -644,7 +750,10 @@ function AdminChatbot() {
                 primary
                 small
                 onClick={fetchInterpret}
-                style={{ opacity: interpLoading ? 0.6 : 1 }}
+                style={{
+                  ...primaryBtnStyle,
+                  opacity: interpLoading ? 0.6 : 1,
+                }}
               >
                 {interpLoading ? "Loading..." : "Refresh"}
               </Btn>
@@ -652,25 +761,24 @@ function AdminChatbot() {
           }
         />
         {!interpRan ? (
-          /* Auto-load on first render — trigger immediately */
           <div
             style={{
-              padding: "16px 0",
+              padding: "18px 0",
               textAlign: "center",
               fontSize: 12,
-              color: "#888780",
+              color: "#64748b",
             }}
           >
-            <Btn primary small onClick={fetchInterpret}>
+            <Btn primary small onClick={fetchInterpret} style={primaryBtnStyle}>
               Load AI Interpretations
             </Btn>
           </div>
         ) : interpLoading ? (
           <div
             style={{
-              padding: "16px 0",
+              padding: "18px 0",
               textAlign: "center",
-              color: "#aaa",
+              color: "#64748b",
               fontSize: 12,
             }}
           >
@@ -679,133 +787,152 @@ function AdminChatbot() {
         ) : interpreted.length === 0 ? (
           <div
             style={{
-              padding: "16px 0",
+              padding: "18px 0",
               textAlign: "center",
-              color: "#aaa",
+              color: "#64748b",
               fontSize: 12,
             }}
           >
             No chatbot data available.
           </div>
         ) : (
-          <table
-            style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}
+          <div
+            style={{
+              overflowX: "auto",
+              border: "1px solid #e2e8f0",
+              borderRadius: 10,
+            }}
           >
-            <thead>
-              <tr>
-                {[
-                  "User Message",
-                  "Bot Response",
-                  "Source",
-                  "Intent (AI)",
-                  "Time",
-                ].map((h) => (
-                  <th
-                    key={h}
-                    style={{
-                      textAlign: "left",
-                      padding: "7px 10px",
-                      fontSize: 11,
-                      fontWeight: 600,
-                      color: "#888780",
-                      borderBottom: "1px solid #eceae4",
-                      background: "#f8f7f4",
-                    }}
-                  >
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {interpreted.map((r, i) => {
-                // Derive source label from message keywords
-                const msg = (r.query || "").toLowerCase();
-                const srcKey =
-                  msg.includes("sampah") ||
-                  msg.includes("sarap") ||
-                  msg.includes("waste")
-                    ? "waste"
-                    : msg.includes("complaint") || msg.includes("aduan")
-                      ? "complaint"
-                      : msg.includes("faq") ||
-                          msg.includes("how") ||
-                          msg.includes("apa")
-                        ? "faq"
-                        : r.source || "general";
-                return (
-                  <tr
-                    key={i}
-                    style={{
-                      borderBottom:
-                        i < interpreted.length - 1
-                          ? "1px solid #f1efe8"
-                          : "none",
-                    }}
-                  >
-                    <td
+            <table
+              style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}
+            >
+              <thead>
+                <tr
+                  style={{
+                    background: "#f8fafc",
+                    borderBottom: "1px solid #e2e8f0",
+                  }}
+                >
+                  {[
+                    "User Message",
+                    "Bot Response",
+                    "Source",
+                    "Intent (AI)",
+                    "Time",
+                  ].map((h) => (
+                    <th
+                      key={h}
                       style={{
-                        padding: "9px 10px",
-                        color: "#333",
-                        maxWidth: 160,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
+                        textAlign: "left",
+                        padding: "9px 12px",
+                        fontSize: 11,
+                        fontWeight: 700,
+                        color: "#334155",
+                        textTransform: "uppercase",
+                        letterSpacing: "0.04em",
                       }}
                     >
-                      {r.query}
-                    </td>
-                    <td
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {interpreted.map((r, i) => {
+                  const msg = (r.query || "").toLowerCase();
+                  const srcKey =
+                    msg.includes("sampah") ||
+                    msg.includes("sarap") ||
+                    msg.includes("waste")
+                      ? "waste"
+                      : msg.includes("complaint") || msg.includes("aduan")
+                        ? "complaint"
+                        : msg.includes("faq") ||
+                            msg.includes("how") ||
+                            msg.includes("apa")
+                          ? "faq"
+                          : r.source || "general";
+                  return (
+                    <tr
+                      key={i}
                       style={{
-                        padding: "9px 10px",
-                        color: "#888780",
-                        maxWidth: 200,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
+                        borderBottom:
+                          i < interpreted.length - 1
+                            ? "1px solid #f1f5f9"
+                            : "none",
+                        background: "#ffffff",
                       }}
                     >
-                      {r.interpreted}
-                    </td>
-                    <td style={{ padding: "9px 10px" }}>
-                      <SourceBadge source={srcKey} />
-                    </td>
-                    <td style={{ padding: "9px 10px", color: "#555" }}>
-                      {r.intent || "—"}
-                    </td>
-                    <td
-                      style={{
-                        padding: "9px 10px",
-                        color: "#aaa89e",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {r.time}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      <td
+                        title={r.query}
+                        style={{
+                          padding: "10px 12px",
+                          color: "#0f172a",
+                          fontWeight: 500,
+                          maxWidth: 180,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {r.query}
+                      </td>
+                      <td
+                        title={r.interpreted}
+                        style={{
+                          padding: "10px 12px",
+                          color: "#475569",
+                          maxWidth: 220,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {r.interpreted}
+                      </td>
+                      <td style={{ padding: "10px 12px" }}>
+                        <SourceBadge source={srcKey} />
+                      </td>
+                      <td style={{ padding: "10px 12px", color: "#334155" }}>
+                        {r.intent || "-"}
+                      </td>
+                      <td
+                        style={{
+                          padding: "10px 12px",
+                          color: "#64748b",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {r.time}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
 
       {/* UC024: Categorize user queries using AI */}
-      <Card style={{ marginBottom: 16 }}>
+      <Card style={{ ...cardStyle, marginBottom: 16 }}>
         <SectionHeader
-          title="Categorize user queries using AI"
+          title="Categorize User Queries Using AI"
           right={
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               {catError && (
-                <span style={{ fontSize: 11, color: "#a32d2d" }}>
-                  ⚠ {catError}
+                <span style={{ fontSize: 11, color: "#991b1b" }}>
+                  {catError}
                 </span>
               )}
               <Btn
                 primary
                 small
                 onClick={fetchCategorize}
-                style={{ opacity: catLoading ? 0.6 : 1 }}
+                style={{
+                  ...primaryBtnStyle,
+                  opacity: catLoading ? 0.6 : 1,
+                }}
               >
                 {catLoading ? "Running..." : "Run Categorization"}
               </Btn>
@@ -815,9 +942,9 @@ function AdminChatbot() {
         {!catRan ? (
           <div
             style={{
-              padding: "16px 0",
+              padding: "18px 0",
               textAlign: "center",
-              color: "#888780",
+              color: "#64748b",
               fontSize: 12,
             }}
           >
@@ -827,9 +954,9 @@ function AdminChatbot() {
         ) : catLoading ? (
           <div
             style={{
-              padding: "16px 0",
+              padding: "18px 0",
               textAlign: "center",
-              color: "#aaa",
+              color: "#64748b",
               fontSize: 12,
             }}
           >
@@ -838,102 +965,123 @@ function AdminChatbot() {
         ) : catRows.length === 0 ? (
           <div
             style={{
-              padding: "16px 0",
+              padding: "18px 0",
               textAlign: "center",
-              color: "#aaa",
+              color: "#64748b",
               fontSize: 12,
             }}
           >
             No query data available for categorization.
           </div>
         ) : (
-          <table
-            style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}
+          <div
+            style={{
+              overflowX: "auto",
+              border: "1px solid #e2e8f0",
+              borderRadius: 10,
+            }}
           >
-            <thead>
-              <tr>
-                {[
-                  "Category",
-                  "Queries",
-                  "Distribution",
-                  "Query Type",
-                  "Sample Message",
-                ].map((h) => (
-                  <th
-                    key={h}
-                    style={{
-                      textAlign: "left",
-                      padding: "7px 10px",
-                      fontSize: 11,
-                      fontWeight: 600,
-                      color: "#888780",
-                      borderBottom: "1px solid #eceae4",
-                      background: "#f8f7f4",
-                    }}
-                  >
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {catRows.map((r, i) => (
+            <table
+              style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}
+            >
+              <thead>
                 <tr
-                  key={i}
                   style={{
-                    borderBottom:
-                      i < catRows.length - 1 ? "1px solid #f1efe8" : "none",
+                    background: "#f8fafc",
+                    borderBottom: "1px solid #e2e8f0",
                   }}
                 >
-                  <td
-                    style={{
-                      padding: "10px 10px",
-                      fontWeight: 700,
-                      color: "#1a1a1a",
-                    }}
-                  >
-                    {r.topic}
-                  </td>
-                  <td style={{ padding: "10px 10px", color: "#888780" }}>
-                    {r.count} {r.count === 1 ? "query" : "queries"}
-                  </td>
-                  <td style={{ padding: "10px 10px", minWidth: 200 }}>
-                    <ProgressBar value={r.count} max={totalCatCount} />
-                  </td>
-                  <td style={{ padding: "10px 10px" }}>
-                    {r.type ? (
-                      <TypeBadge type={r.type} />
-                    ) : (
-                      <span style={{ color: "#aaa89e" }}>—</span>
-                    )}
-                  </td>
-                  <td
-                    style={{
-                      padding: "10px 10px",
-                      color: "#555",
-                      maxWidth: 180,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {r.sample || "—"}
-                  </td>
+                  {[
+                    "Category",
+                    "Queries",
+                    "Distribution",
+                    "Query Type",
+                    "Sample Message",
+                  ].map((h) => (
+                    <th
+                      key={h}
+                      style={{
+                        textAlign: "left",
+                        padding: "9px 12px",
+                        fontSize: 11,
+                        fontWeight: 700,
+                        color: "#334155",
+                        textTransform: "uppercase",
+                        letterSpacing: "0.04em",
+                      }}
+                    >
+                      {h}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {catRows.map((r, i) => (
+                  <tr
+                    key={i}
+                    style={{
+                      borderBottom:
+                        i < catRows.length - 1 ? "1px solid #f1f5f9" : "none",
+                      background: "#ffffff",
+                    }}
+                  >
+                    <td
+                      style={{
+                        padding: "10px 12px",
+                        fontWeight: 700,
+                        color: "#12356b",
+                      }}
+                    >
+                      {r.topic}
+                    </td>
+                    <td
+                      style={{
+                        padding: "10px 12px",
+                        color: "#475569",
+                        fontVariantNumeric: "tabular-nums",
+                      }}
+                    >
+                      {r.count} {r.count === 1 ? "query" : "queries"}
+                    </td>
+                    <td style={{ padding: "10px 12px", minWidth: 200 }}>
+                      <ProgressBar value={r.count} max={totalCatCount} />
+                    </td>
+                    <td style={{ padding: "10px 12px" }}>
+                      {r.type ? (
+                        <TypeBadge type={r.type} />
+                      ) : (
+                        <span style={{ color: "#94a3b8" }}>-</span>
+                      )}
+                    </td>
+                    <td
+                      title={r.sample || "-"}
+                      style={{
+                        padding: "10px 12px",
+                        color: "#475569",
+                        maxWidth: 200,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {r.sample || "-"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
 
       {/* Generate FAQ from Conversations */}
-      <Card>
+      <Card style={cardStyle}>
         <SectionHeader
-          title="Generate FAQ from chatbot conversations (AI)"
+          title="Generate FAQ from Chatbot Conversations (AI)"
           right={
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               {faqGenError && (
-                <span style={{ fontSize: 11, color: "#a32d2d" }}>
+                <span style={{ fontSize: 11, color: "#991b1b" }}>
                   {faqGenError}
                 </span>
               )}
@@ -942,7 +1090,10 @@ function AdminChatbot() {
                   primary
                   small
                   onClick={fetchGenerateFaq}
-                  style={{ opacity: faqGenLoading ? 0.6 : 1 }}
+                  style={{
+                    ...primaryBtnStyle,
+                    opacity: faqGenLoading ? 0.6 : 1,
+                  }}
                 >
                   Regenerate
                 </Btn>
@@ -952,6 +1103,7 @@ function AdminChatbot() {
                 small
                 onClick={fetchGenerateFaq}
                 style={{
+                  ...primaryBtnStyle,
                   opacity: faqGenLoading ? 0.6 : 1,
                   display: faqGenResult ? "none" : undefined,
                 }}
@@ -966,15 +1118,14 @@ function AdminChatbot() {
         {!faqGenResult && !faqGenLoading && !faqGenError && !faqSaveResult && (
           <div
             style={{
-              padding: "16px 0",
+              padding: "18px 0",
               textAlign: "center",
-              color: "#888780",
+              color: "#64748b",
               fontSize: 12,
             }}
           >
-            Click <strong>"Generate FAQ Suggestions"</strong> — Gemini will
-            analyse chatbot conversations and suggest FAQ entries. You choose
-            which ones to save.
+            Click <strong>"Generate FAQ Suggestions"</strong> so Gemini can
+            analyse chatbot conversations and suggest FAQ entries for review.
           </div>
         )}
 
@@ -982,9 +1133,9 @@ function AdminChatbot() {
         {faqGenLoading && (
           <div
             style={{
-              padding: "16px 0",
+              padding: "18px 0",
               textAlign: "center",
-              color: "#aaa",
+              color: "#64748b",
               fontSize: 12,
             }}
           >
@@ -996,11 +1147,12 @@ function AdminChatbot() {
         {faqSaveResult && !faqGenResult && (
           <div
             style={{
-              padding: "10px 12px",
-              background: "#f0f7e6",
+              padding: "10px 14px",
+              background: "#f0fdf4",
+              border: "1px solid #bbf7d0",
               borderRadius: 8,
               fontSize: 12,
-              color: "#2563eb",
+              color: "#15803d",
               fontWeight: 600,
             }}
           >
@@ -1014,14 +1166,15 @@ function AdminChatbot() {
             <div
               style={{
                 marginBottom: 12,
-                padding: "8px 12px",
-                background: "#f0f5ff",
+                padding: "9px 14px",
+                background: "#eff6ff",
+                border: "1px solid #bfdbfe",
                 borderRadius: 8,
                 fontSize: 12,
-                color: "#2563eb",
+                color: "#1e40af",
               }}
             >
-              {faqGenResult.message} — Tick the ones you want to save, then
+              {faqGenResult.message} Tick the entries you want to save, then
               click <strong>"Save Selected"</strong>.
             </div>
 
@@ -1041,7 +1194,8 @@ function AdminChatbot() {
                   alignItems: "center",
                   gap: 6,
                   cursor: "pointer",
-                  color: "#555",
+                  color: "#334155",
+                  fontWeight: 600,
                 }}
               >
                 <input
@@ -1061,118 +1215,136 @@ function AdminChatbot() {
                 />
                 Select all
               </label>
-              <span style={{ color: "#888780" }}>
+              <span style={{ color: "#64748b" }}>
                 {faqSelected.length} of{" "}
                 {(faqGenResult.suggestions || []).length} selected
               </span>
             </div>
 
-            <table
+            <div
               style={{
-                width: "100%",
-                borderCollapse: "collapse",
-                fontSize: 12,
+                overflowX: "auto",
+                border: "1px solid #e2e8f0",
+                borderRadius: 10,
               }}
             >
-              <thead>
-                <tr>
-                  {[
-                    "",
-                    "Category",
-                    "Question (EN)",
-                    "Question (BM)",
-                    "Keywords",
-                  ].map((h) => (
-                    <th
-                      key={h}
-                      style={{
-                        textAlign: "left",
-                        padding: "6px 8px",
-                        fontSize: 11,
-                        fontWeight: 600,
-                        color: "#888780",
-                        borderBottom: "1px solid #eceae4",
-                      }}
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {(faqGenResult.suggestions || []).map((f, i) => (
+              <table
+                style={{
+                  width: "100%",
+                  borderCollapse: "collapse",
+                  fontSize: 12,
+                }}
+              >
+                <thead>
                   <tr
-                    key={i}
-                    onClick={() => toggleFaqSelect(i)}
                     style={{
-                      borderBottom:
-                        i < faqGenResult.suggestions.length - 1
-                          ? "1px solid #f1efe8"
-                          : "none",
-                      background: faqSelected.includes(i)
-                        ? "#f0f7e6"
-                        : "transparent",
-                      cursor: "pointer",
+                      background: "#f8fafc",
+                      borderBottom: "1px solid #e2e8f0",
                     }}
                   >
-                    <td style={{ padding: "8px", width: 32 }}>
-                      <input
-                        type="checkbox"
-                        checked={faqSelected.includes(i)}
-                        onChange={() => toggleFaqSelect(i)}
-                        onClick={(e) => e.stopPropagation()}
-                      />
-                    </td>
-                    <td
-                      style={{
-                        padding: "8px",
-                        color: "#1a4fa0",
-                        fontWeight: 600,
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {f.category}
-                      {f.already_exists && (
-                        <span
-                          style={{
-                            marginLeft: 6,
-                            fontSize: 9,
-                            background: "#f5c6c6",
-                            color: "#a32d2d",
-                            borderRadius: 4,
-                            padding: "2px 5px",
-                            fontWeight: 600,
-                          }}
-                        >
-                          DUPLICATE
-                        </span>
-                      )}
-                    </td>
-                    <td
-                      style={{
-                        padding: "8px",
-                        color: f.already_exists ? "#aaa" : "#333",
-                      }}
-                    >
-                      {f.question_eng}
-                    </td>
-                    <td
-                      style={{
-                        padding: "8px",
-                        color: f.already_exists ? "#aaa" : "#555",
-                      }}
-                    >
-                      {f.question_malay}
-                    </td>
-                    <td
-                      style={{ padding: "8px", color: "#888780", fontSize: 11 }}
-                    >
-                      {f.keywords}
-                    </td>
+                    {[
+                      "",
+                      "Category",
+                      "Question (EN)",
+                      "Question (BM)",
+                      "Keywords",
+                    ].map((h) => (
+                      <th
+                        key={h}
+                        style={{
+                          textAlign: "left",
+                          padding: "9px 10px",
+                          fontSize: 11,
+                          fontWeight: 700,
+                          color: "#334155",
+                          textTransform: "uppercase",
+                          letterSpacing: "0.04em",
+                        }}
+                      >
+                        {h}
+                      </th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {(faqGenResult.suggestions || []).map((f, i) => (
+                    <tr
+                      key={i}
+                      onClick={() => toggleFaqSelect(i)}
+                      style={{
+                        borderBottom:
+                          i < faqGenResult.suggestions.length - 1
+                            ? "1px solid #f1f5f9"
+                            : "none",
+                        background: faqSelected.includes(i)
+                          ? "#f0fdf4"
+                          : "#ffffff",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <td style={{ padding: "9px 10px", width: 32 }}>
+                        <input
+                          type="checkbox"
+                          checked={faqSelected.includes(i)}
+                          onChange={() => toggleFaqSelect(i)}
+                          onClick={(e) => e.stopPropagation()}
+                        />
+                      </td>
+                      <td
+                        style={{
+                          padding: "9px 10px",
+                          color: "#12356b",
+                          fontWeight: 600,
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {f.category}
+                        {f.already_exists && (
+                          <span
+                            style={{
+                              marginLeft: 6,
+                              fontSize: 9,
+                              background: "#fee2e2",
+                              color: "#991b1b",
+                              borderRadius: 4,
+                              padding: "2px 6px",
+                              fontWeight: 700,
+                            }}
+                          >
+                            DUPLICATE
+                          </span>
+                        )}
+                      </td>
+                      <td
+                        style={{
+                          padding: "9px 10px",
+                          color: f.already_exists ? "#94a3b8" : "#0f172a",
+                        }}
+                      >
+                        {f.question_eng}
+                      </td>
+                      <td
+                        style={{
+                          padding: "9px 10px",
+                          color: f.already_exists ? "#94a3b8" : "#475569",
+                        }}
+                      >
+                        {f.question_malay}
+                      </td>
+                      <td
+                        style={{
+                          padding: "9px 10px",
+                          color: "#64748b",
+                          fontSize: 11,
+                        }}
+                      >
+                        {f.keywords}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
             {/* Save button */}
             <div
@@ -1189,8 +1361,8 @@ function AdminChatbot() {
                   style={{
                     fontSize: 11,
                     color: faqSaveResult.startsWith("Error")
-                      ? "#a32d2d"
-                      : "#2563eb",
+                      ? "#991b1b"
+                      : "#15803d",
                   }}
                 >
                   {faqSaveResult}
@@ -1201,8 +1373,8 @@ function AdminChatbot() {
                 small
                 onClick={saveSelectedFaq}
                 style={{
+                  ...primaryBtnStyle,
                   opacity: faqSaveLoading || faqSelected.length === 0 ? 0.5 : 1,
-                  background: "#2563eb",
                   pointerEvents: faqSelected.length === 0 ? "none" : undefined,
                 }}
               >
