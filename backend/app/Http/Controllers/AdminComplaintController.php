@@ -207,6 +207,9 @@ class AdminComplaintController extends Controller
             'photos.*.image' => 'Resolution evidence must be an image (JPG, PNG or WEBP).',
             'photos.*.mimes' => 'Resolution evidence must be an image (JPG, PNG or WEBP).',
             'photos.*.max'   => 'Each photo must be 5 MB or smaller.',
+            // PHP rejected the file before Laravel saw it (usually upload_max_filesize in php.ini)
+            'photos.*.uploaded' => 'A photo could not be uploaded. It may be larger than the server allows ('
+                . ini_get('upload_max_filesize') . 'B). Please choose a smaller photo.',
         ]);
 
         $adminId = $request->user()->id;
