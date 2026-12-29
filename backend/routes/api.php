@@ -193,16 +193,20 @@ Route::middleware(['auth:sanctum', 'admin'])->group(function () {
         Route::get('/generate', [AnalyticsController::class, 'generate']);
         Route::post('/export', [AnalyticsController::class, 'export']);
         Route::get('/hotspots', [AnalyticsController::class, 'hotspots']);
-        Route::post('/ai-report', [AnalyticsController::class, 'aiReport']);
-        Route::post('/ai-report/pdf', [AnalyticsController::class, 'aiReportPdf']);
+        Route::post('/ai-report', [AnalyticsController::class, 'aiReport'])
+            ->middleware('throttle:15,1');
+        Route::post('/ai-report/pdf', [AnalyticsController::class, 'aiReportPdf'])
+            ->middleware('throttle:15,1');
     });
 
     // Chatbot Analytics — Admin Only (UC022, UC023, UC024)
     Route::prefix('admin/chatbot')->group(function () {
         Route::get('/analyze', [ChatbotAnalyticsController::class, 'analyze']);
-        Route::get('/interpret', [ChatbotAnalyticsController::class, 'interpretQueries']);
+        Route::get('/interpret', [ChatbotAnalyticsController::class, 'interpretQueries'])
+            ->middleware('throttle:15,1');
         Route::get('/categorize', [ChatbotAnalyticsController::class, 'categorizeQueries']);
-        Route::post('/categorize', [ChatbotAnalyticsController::class, 'categorizeQueries']);
+        Route::post('/categorize', [ChatbotAnalyticsController::class, 'categorizeQueries'])
+            ->middleware('throttle:15,1');
         Route::post('/generate-faq', [ChatbotAnalyticsController::class, 'generateFaqFromConversations']);
         Route::post('/save-faq', [ChatbotAnalyticsController::class, 'saveSelectedFaq']);
     });
