@@ -133,8 +133,8 @@ function AdminChatbot() {
 
   useEffect(() => {
     fetchAnalytics();
-    // UC023: interpret loaded manually via Refresh button to avoid rate limits
-  }, [fetchAnalytics]);
+    fetchInterpret();
+  }, [fetchAnalytics, fetchInterpret]);
 
   // ── Derived ───────────────────────────────────────────────────────────────
   const total = data?.total_conversations ?? 0;
