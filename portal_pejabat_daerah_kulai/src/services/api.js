@@ -750,7 +750,7 @@ export const adminChatAPI = {
 // ============================================
 // AI ESCALATION INTELLIGENCE (Laravel Backend)
 // ============================================
-const authHeaders = () => ({
+const escalationHeaders = () => ({
   "Content-Type": "application/json",
   Accept: "application/json",
   Authorization: `Bearer ${localStorage.getItem("authToken")}`,
@@ -761,7 +761,7 @@ export const escalationAPI = {
   sendHandoffTranscript: async (conversationId, messages) => {
     const res = await fetch(`${API_BASE_URL}/conversations/${conversationId}/handoff`, {
       method: "POST",
-      headers: authHeaders(),
+      headers: escalationHeaders(),
       body: JSON.stringify({ messages }),
     });
     const data = await res.json();
@@ -772,7 +772,7 @@ export const escalationAPI = {
   // Admin: read the AI analysis + chatbot transcript
   getInsights: async (conversationId) => {
     const res = await fetch(`${API_BASE_URL}/admin/conversations/${conversationId}/insights`, {
-      headers: authHeaders(),
+      headers: escalationHeaders(),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data?.message || "Failed to load AI insights");
@@ -783,7 +783,7 @@ export const escalationAPI = {
   analyseNow: async (conversationId, force = false) => {
     const res = await fetch(`${API_BASE_URL}/admin/conversations/${conversationId}/insights`, {
       method: "POST",
-      headers: authHeaders(),
+      headers: escalationHeaders(),
       body: JSON.stringify({ force }),
     });
     const data = await res.json();

@@ -252,7 +252,7 @@
   "status_updated": "Status updated.",
   "status_update_error": "Failed to update status.",
   "replace": "Replace",
-  "ai_draft_replace_title": "Replace your text?"
+  "ai_draft_replace_title": "Replace your text?",
   "agent-online": "An admin is online in this chat",
   "is-typing": "is typing…",
   "seen": "Seen",
