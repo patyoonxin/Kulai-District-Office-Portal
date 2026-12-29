@@ -13,12 +13,20 @@ import {
   Card,
   SectionHeader,
   MetricCard,
-  Badge,
-  Avatar,
   Btn,
 } from "../../components/Admin/AdminUI";
 
-const API_BASE = "http://127.0.0.1:8000/api";
+const API_BASE = process.env.REACT_APP_API_URL || "http://127.0.0.1:8000/api";
+
+function getAuthHeaders(extra = {}) {
+  const token =
+    localStorage.getItem("authToken") || localStorage.getItem("token");
+  return {
+    Accept: "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...extra,
+  };
+}
 
 const DAY_COLORS = [
   "#b5d4f4",
@@ -158,7 +166,7 @@ function AdminChatbot() {
     setError("");
     try {
       const res = await fetch(`${API_BASE}/admin/chatbot/analyze`, {
-        headers: { Accept: "application/json" },
+        headers: getAuthHeaders(),
       });
       if (!res.ok) throw new Error("Failed to load data. Please try again.");
       setData(await res.json());
@@ -176,7 +184,7 @@ function AdminChatbot() {
     setInterpRan(true);
     try {
       const res = await fetch(`${API_BASE}/admin/chatbot/interpret`, {
-        headers: { Accept: "application/json" },
+        headers: getAuthHeaders(),
       });
       if (!res.ok) throw new Error("AI service is currently unavailable.");
       const json = await res.json();
@@ -188,18 +196,25 @@ function AdminChatbot() {
     }
   }, []);
 
-  // ── UC024: Categorize queries via Gemini ──────────────────────────────────
+  // ── UC024: Categorize unprocessed queries via Gemini (persisted in DB) ────
   const fetchCategorize = useCallback(async () => {
     setCatLoading(true);
     setCatError("");
     setCatRan(true);
     try {
       const res = await fetch(`${API_BASE}/admin/chatbot/categorize`, {
-        headers: { Accept: "application/json" },
+        method: "POST",
+        headers: getAuthHeaders(),
       });
-      if (!res.ok) throw new Error("Categorization failed. Please try again.");
-      const json = await res.json();
-      // Build category rows grouped by topic
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json.categorize_failed) {
+        throw new Error(
+          json.error ||
+            json.message ||
+            "Categorisation failed. Please try again.",
+        );
+      }
+      // Build category rows grouped by persisted topic
       const grouped = {};
       (json.results || []).forEach((r) => {
         const topic = r.topic || "Other";
@@ -210,12 +225,13 @@ function AdminChatbot() {
         if (!grouped[topic].sample) grouped[topic].sample = r.query;
       });
       setCatRows(Object.values(grouped).sort((a, b) => b.count - a.count));
+      fetchAnalytics();
     } catch (err) {
-      setCatError(err.message);
+      setCatError(err.message || "Categorisation failed. Please try again.");
     } finally {
       setCatLoading(false);
     }
-  }, []);
+  }, [fetchAnalytics]);
 
   // ── Generate FAQ from conversations ───────────────────────────────────────
   const [faqGenLoading, setFaqGenLoading] = React.useState(false);
@@ -235,10 +251,7 @@ function AdminChatbot() {
     try {
       const res = await fetch(`${API_BASE}/admin/chatbot/generate-faq`, {
         method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-        },
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
       });
       const json = await res.json();
       if (!res.ok || !json.success)
@@ -273,10 +286,7 @@ function AdminChatbot() {
     try {
       const res = await fetch(`${API_BASE}/admin/chatbot/save-faq`, {
         method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-        },
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ selected }),
       });
       const json = await res.json();
@@ -305,7 +315,6 @@ function AdminChatbot() {
   const stats = data?.stats ?? { open: 0, closed: 0, pending: 0 };
   const daily = data?.daily_sessions ?? [];
   const questions = data?.common_questions ?? [];
-  const recent = data?.recent_conversations ?? [];
 
   const totalCatCount = catRows.reduce((s, r) => s + r.count, 0);
 

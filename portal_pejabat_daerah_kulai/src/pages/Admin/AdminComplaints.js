@@ -32,7 +32,7 @@ function AdminComplaints() {
   const [loading, setLoading]       = useState(true);
   const [error, setError]           = useState('');
   const [page, setPage]             = useState(1);
-  const [pagination, setPagination] = useState({ current_page: 1, last_page: 1, total: 0, per_page: 10 });
+  const [pagination, setPagination] = useState({ current_page: 1, last_page: 1, total: 0, per_page: 10, status_counts: null });
   const [dateRange, setDateRange]       = useState({ start: '', end: '' });
   const [pendingRange, setPendingRange] = useState({ start: '', end: '' });
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -42,8 +42,9 @@ function AdminComplaints() {
   const [sortBy, setSortBy]                 = useState('newest');
 
   /* Load complaints from the Laravel backend with pagination */
-  const loadComplaints = async (targetPage = 1, range) => {
+  const loadComplaints = async (targetPage = 1, range, statusOverride) => {
     const activeRange = range !== undefined ? range : dateRange;
+    const activeStatus = statusOverride !== undefined ? statusOverride : tab;
     setLoading(true);
     setError('');
     try {
@@ -52,9 +53,10 @@ function AdminComplaints() {
         endDate: activeRange.end || undefined,
         priority: priorityFilter || undefined,
         sort: sortBy,
+        status: activeStatus !== 'all' ? activeStatus : undefined,
       });
       setComplaints(res.data);
-      setPagination(res.meta || { current_page: 1, last_page: 1, total: res.data.length, per_page: 10 });
+      setPagination(res.meta || { current_page: 1, last_page: 1, total: res.data.length, per_page: 10, status_counts: null });
       setPage(targetPage);
     } catch (e) {
       setError('failed');
@@ -83,14 +85,30 @@ function AdminComplaints() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [showDatePicker]);
 
-  /* Build derived metrics from the current paginated set */
-  const metrics = useMemo(() => ({
-    total:       pagination.total,
-    pending:     complaints.filter((c) => c.status === 'pending').length,
-    in_progress: complaints.filter((c) => c.status === 'in_progress').length,
-    resolved:    complaints.filter((c) => c.status === 'resolved').length,
-    rejected:    complaints.filter((c) => c.status === 'rejected').length,
-  }), [complaints, pagination.total]);
+  /* Use overall DB status counts from backend when available */
+  const metrics = useMemo(() => {
+    if (pagination.status_counts) {
+      return {
+        total:       pagination.status_counts.total ?? pagination.total,
+        pending:     pagination.status_counts.pending ?? 0,
+        in_progress: pagination.status_counts.in_progress ?? 0,
+        resolved:    pagination.status_counts.resolved ?? 0,
+        rejected:    pagination.status_counts.rejected ?? 0,
+      };
+    }
+    return {
+      total:       pagination.total,
+      pending:     complaints.filter((c) => c.status === 'pending').length,
+      in_progress: complaints.filter((c) => c.status === 'in_progress').length,
+      resolved:    complaints.filter((c) => c.status === 'resolved').length,
+      rejected:    complaints.filter((c) => c.status === 'rejected').length,
+    };
+  }, [complaints, pagination.total, pagination.status_counts]);
+
+  const handleTabChange = (nextTab) => {
+    setTab(nextTab);
+    loadComplaints(1, dateRange, nextTab);
+  };
 
   const STATUS_TABS = [
     { key: 'all',         label: `${t('all', 'All')} (${metrics.total})` },
@@ -252,7 +270,7 @@ function AdminComplaints() {
 
       <Card>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-          <Tabs tabs={STATUS_TABS} active={tab} onChange={setTab} />
+          <Tabs tabs={STATUS_TABS} active={tab} onChange={handleTabChange} />
           <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
             <Btn small onClick={() => loadComplaints(page)}>{t('refresh', 'Refresh')}</Btn>
           </div>

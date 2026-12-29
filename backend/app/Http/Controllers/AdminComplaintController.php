@@ -45,11 +45,12 @@ class AdminComplaintController extends Controller
             'end_date'   => ['nullable', 'date', 'after_or_equal:start_date'],
             'priority'   => ['nullable', Rule::in(Complaint::PRIORITIES)],
             'sort'       => ['nullable', Rule::in(['newest', 'oldest', 'urgency'])],
+            'status'     => ['nullable', 'string'],
         ]);
 
         $perPage = $request->input('per_page', 10);
 
-        $query = Complaint::with(['user', 'responses.admin']);
+        $baseQuery = Complaint::query();
 
         /*
          * Dates arrive as YYYY-MM-DD strings in the app timezone (Asia/Kuala_Lumpur).
@@ -59,19 +60,45 @@ class AdminComplaintController extends Controller
 
         if ($request->filled('start_date')) {
             $start = Carbon::createFromFormat('Y-m-d', $request->input('start_date'), $tz)->startOfDay();
-            $query->where('created_at', '>=', $start);
+            $baseQuery->where('created_at', '>=', $start);
         }
 
         if ($request->filled('end_date')) {
             $end = Carbon::createFromFormat('Y-m-d', $request->input('end_date'), $tz)->endOfDay();
-            $query->where('created_at', '<=', $end);
+            $baseQuery->where('created_at', '<=', $end);
+        }
+
+        $statusCounts = [
+            'total'       => (clone $baseQuery)->count(),
+            'pending'     => (clone $baseQuery)->where('status', 'Pending')->count(),
+            'in_progress' => (clone $baseQuery)->where('status', 'In Progress')->count(),
+            'resolved'    => (clone $baseQuery)->where('status', 'Resolved')->count(),
+            'rejected'    => (clone $baseQuery)->where('status', 'Rejected')->count(),
+        ];
+
+        $query = (clone $baseQuery)
+            ->with(['user', 'responses.admin']);
+
+        if ($request->filled('status') && strtolower($request->input('status')) !== 'all') {
+            $statusMap = [
+                'pending'     => 'Pending',
+                'in_progress' => 'In Progress',
+                'resolved'    => 'Resolved',
+                'rejected'    => 'Rejected',
+            ];
+            $rawStatus = $request->input('status');
+            $mapped = $statusMap[strtolower($rawStatus)] ?? $rawStatus;
+            $query->where('status', $mapped);
         }
 
         $this->applyPriorityFilterAndSort($query, $request);
 
         $complaints = $query->paginate((int) $perPage);
 
-        return response()->json($complaints);
+        return response()->json(array_merge(
+            $complaints->toArray(),
+            ['status_counts' => $statusCounts]
+        ));
     }
 
     /**

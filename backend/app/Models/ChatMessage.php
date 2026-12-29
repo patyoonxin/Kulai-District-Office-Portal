@@ -13,7 +13,16 @@ class ChatMessage extends Model
         'conversation_id',
         'sender_id',
         'message',
-        'is_read'
+        'is_read',
+        'ai_topic',
+        'ai_type',
+        'ai_intent',
+        'categorized_at',
+    ];
+
+    protected $casts = [
+        'is_read' => 'boolean',
+        'categorized_at' => 'datetime',
     ];
 
     // conversation relationship

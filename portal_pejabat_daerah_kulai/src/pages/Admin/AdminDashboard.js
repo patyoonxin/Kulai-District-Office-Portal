@@ -13,16 +13,23 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import {
-  MetricCard,
   Card,
   SectionHeader,
   StatusBadge,
-  Avatar,
   Btn,
-  ProgressBar,
 } from "../../components/Admin/AdminUI";
 
-const API_BASE = "http://127.0.0.1:8000/api";
+const API_BASE = process.env.REACT_APP_API_URL || "http://127.0.0.1:8000/api";
+
+function getAuthHeaders(extra = {}) {
+  const token =
+    localStorage.getItem("authToken") || localStorage.getItem("token");
+  return {
+    Accept: "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...extra,
+  };
+}
 
 const CATEGORY_COLORS = [
   "#1a4fa0",
@@ -50,13 +57,10 @@ function AdminDashboard() {
     try {
       const [compRes, chatRes] = await Promise.allSettled([
         fetch(`${API_BASE}/admin/analytics/generate?type=monthly`, {
-          headers: { Accept: "application/json" },
+          headers: getAuthHeaders(),
         }),
         fetch(`${API_BASE}/conversations`, {
-          headers: {
-            Accept: "application/json",
-            Authorization: `Bearer ${localStorage.getItem("authToken")}`,
-          },
+          headers: getAuthHeaders(),
         }),
       ]);
 
@@ -69,7 +73,7 @@ function AdminDashboard() {
         // Fallback to complaints endpoint
         const res2 = await fetch(
           `${API_BASE}/admin/complaints?page=1&per_page=100`,
-          { headers: { Accept: "application/json" } },
+          { headers: getAuthHeaders() },
         );
         const data2 = await res2.json();
         setComplaints(Array.isArray(data2) ? data2 : data2.data || []);
@@ -163,84 +167,146 @@ function AdminDashboard() {
         </div>
       )}
 
-      {/* UC026: Metric cards — statistical summaries */}
+      {/* UC026: Elevated 4-Card KPI Strip */}
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(4, minmax(0,1fr))",
-          gap: 12,
-          marginBottom: 20,
+          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gap: 14,
+          marginBottom: 18,
         }}
       >
-        <MetricCard
-          label="Total Complaints"
-          value={loading ? "…" : total}
-          sub={
-            total === 0 ? "No data available yet." : `${inProgress} in progress`
-          }
-          subColor={total === 0 ? "neu" : "neu"}
-        />
-        <MetricCard
-          label="Resolved"
-          value={loading ? "…" : resolved}
-          sub={loading ? "" : `${resRate}% resolution rate`}
-          subColor="up"
-        />
-        <MetricCard
-          label="Unprocessed"
-          value={loading ? "…" : pending}
-          sub={pending > 0 ? "Needs attention" : "All processed"}
-          subColor={pending > 0 ? "down" : "up"}
-        />
-        <MetricCard
-          label="Chatbot Sessions"
-          value={loading ? "…" : totalChatSessions}
-          sub={`${openSessions} active sessions`}
-          subColor="up"
-        />
+        {[
+          {
+            label: "Total Complaints",
+            value: loading ? "..." : total,
+            sub:
+              total === 0 ? "No data available yet." : `${inProgress} in progress`,
+            accent: "#12356b",
+            valueColor: "#0f172a",
+            subColor: "#475569",
+          },
+          {
+            label: "Resolved",
+            value: loading ? "..." : resolved,
+            sub: loading ? "" : `${resRate}% resolution rate`,
+            accent: "#15803d",
+            valueColor: "#15803d",
+            subColor: "#15803d",
+          },
+          {
+            label: "Unprocessed",
+            value: loading ? "..." : pending,
+            sub: pending > 0 ? "Needs attention" : "All processed",
+            accent: pending > 0 ? "#b91c1c" : "#15803d",
+            valueColor: pending > 0 ? "#b91c1c" : "#15803d",
+            subColor: pending > 0 ? "#b91c1c" : "#15803d",
+          },
+          {
+            label: "Chatbot Sessions",
+            value: loading ? "..." : totalChatSessions,
+            sub: `${openSessions} active sessions`,
+            accent: "#1d4ed8",
+            valueColor: "#1d4ed8",
+            subColor: "#475569",
+          },
+        ].map((card) => (
+          <div
+            key={card.label}
+            style={{
+              background: "#ffffff",
+              border: "1px solid #e2e8f0",
+              borderTop: `3px solid ${card.accent}`,
+              borderRadius: 12,
+              padding: "16px 18px",
+              boxShadow: "0 1px 3px rgba(15, 23, 42, 0.05)",
+            }}
+          >
+            <div
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                color: "#64748b",
+                textTransform: "uppercase",
+                letterSpacing: "0.05em",
+                marginBottom: 8,
+              }}
+            >
+              {card.label}
+            </div>
+            <div
+              style={{
+                fontSize: 26,
+                fontWeight: 700,
+                color: card.valueColor,
+                lineHeight: 1.15,
+                fontVariantNumeric: "tabular-nums",
+              }}
+            >
+              {card.value}
+            </div>
+            <div
+              style={{
+                fontSize: 12,
+                color: card.subColor,
+                marginTop: 6,
+                fontWeight: 500,
+              }}
+            >
+              {card.sub}
+            </div>
+          </div>
+        ))}
       </div>
 
       {/* Row 1: Trend chart + Category breakdown */}
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "1fr 1fr",
+          gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))",
           gap: 16,
           marginBottom: 16,
         }}
       >
-        {/* UC026 A3: Trend chart — complaint volume over time */}
-        <Card>
+        {/* UC026 A3: Trend chart */}
+        <Card
+          style={{
+            borderRadius: 14,
+            border: "1px solid #e2e8f0",
+            boxShadow: "0 1px 3px rgba(15, 23, 42, 0.05)",
+          }}
+        >
           <SectionHeader
-            title="Complaint trend (6 months)"
+            title="Complaint Trend (6 Months)"
             right={
               <div
                 style={{
                   display: "flex",
                   gap: 12,
                   fontSize: 11,
-                  color: "#888780",
+                  fontWeight: 600,
+                  color: "#475569",
                 }}
               >
-                <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
                   <span
                     style={{
-                      width: 10,
-                      height: 10,
+                      width: 9,
+                      height: 9,
                       borderRadius: 2,
-                      background: "#1a4fa0",
+                      background: "#12356b",
                       display: "inline-block",
                     }}
                   />
                   Received
                 </span>
-                <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
                   <span
                     style={{
-                      width: 10,
-                      height: 10,
+                      width: 9,
+                      height: 9,
                       borderRadius: 2,
-                      background: "#639922",
+                      background: "#10b981",
                       display: "inline-block",
                     }}
                   />
@@ -252,52 +318,56 @@ function AdminDashboard() {
           {loading ? (
             <div
               style={{
-                height: 180,
+                height: 200,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                color: "#aaa",
+                color: "#64748b",
                 fontSize: 12,
               }}
             >
               Loading...
             </div>
           ) : (
-            <ResponsiveContainer width="100%" height={180}>
+            <ResponsiveContainer width="100%" height={200}>
               <LineChart data={trendData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1efe8" />
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                 <XAxis
                   dataKey="month"
-                  tick={{ fontSize: 11, fill: "#aaa89e" }}
-                  axisLine={false}
+                  tick={{ fontSize: 11, fill: "#64748b" }}
+                  axisLine={{ stroke: "#e2e8f0" }}
                   tickLine={false}
                 />
                 <YAxis
-                  tick={{ fontSize: 11, fill: "#aaa89e" }}
-                  axisLine={false}
+                  tick={{ fontSize: 11, fill: "#64748b" }}
+                  axisLine={{ stroke: "#e2e8f0" }}
                   tickLine={false}
                   allowDecimals={false}
+                  width={28}
                 />
                 <Tooltip
                   contentStyle={{
                     fontSize: 12,
-                    borderRadius: 8,
-                    border: "1px solid #eceae4",
+                    borderRadius: 10,
+                    border: "1px solid #cbd5e1",
+                    boxShadow: "0 4px 12px rgba(15, 23, 42, 0.08)",
                   }}
                 />
                 <Line
                   type="monotone"
                   dataKey="received"
-                  stroke="#1a4fa0"
-                  strokeWidth={2}
-                  dot={{ r: 3 }}
+                  name="Received"
+                  stroke="#12356b"
+                  strokeWidth={2.5}
+                  dot={{ r: 3.5, fill: "#12356b" }}
                 />
                 <Line
                   type="monotone"
                   dataKey="resolved"
-                  stroke="#639922"
-                  strokeWidth={2}
-                  dot={{ r: 3 }}
+                  name="Resolved"
+                  stroke="#10b981"
+                  strokeWidth={2.5}
+                  dot={{ r: 3.5, fill: "#10b981" }}
                 />
               </LineChart>
             </ResponsiveContainer>
@@ -305,16 +375,22 @@ function AdminDashboard() {
         </Card>
 
         {/* UC026 A2: Category breakdown */}
-        <Card>
-          <SectionHeader title="Complaints by category" />
+        <Card
+          style={{
+            borderRadius: 14,
+            border: "1px solid #e2e8f0",
+            boxShadow: "0 1px 3px rgba(15, 23, 42, 0.05)",
+          }}
+        >
+          <SectionHeader title="Complaints by Category" />
           {loading ? (
             <div
               style={{
-                height: 180,
+                height: 200,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                color: "#aaa",
+                color: "#64748b",
                 fontSize: 12,
               }}
             >
@@ -323,64 +399,141 @@ function AdminDashboard() {
           ) : categoryData.length === 0 ? (
             <div
               style={{
-                height: 180,
+                height: 200,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                color: "#aaa",
+                color: "#64748b",
                 fontSize: 12,
               }}
             >
               No data available yet.
             </div>
           ) : (
-            <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-              <PieChart width={120} height={120}>
-                <Pie
-                  data={categoryData}
-                  cx={55}
-                  cy={55}
-                  innerRadius={35}
-                  outerRadius={55}
-                  dataKey="value"
-                  strokeWidth={0}
+            <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
+              <div style={{ position: "relative", flexShrink: 0 }}>
+                <PieChart width={144} height={144}>
+                  <Pie
+                    data={categoryData}
+                    cx={68}
+                    cy={68}
+                    innerRadius={44}
+                    outerRadius={66}
+                    dataKey="value"
+                    strokeWidth={2}
+                    stroke="#ffffff"
+                  >
+                    {categoryData.map((entry, i) => (
+                      <Cell key={i} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    contentStyle={{
+                      fontSize: 12,
+                      borderRadius: 10,
+                      border: "1px solid #cbd5e1",
+                      boxShadow: "0 4px 12px rgba(15, 23, 42, 0.08)",
+                    }}
+                    formatter={(v) => [`${v} ${v === 1 ? "complaint" : "complaints"}`]}
+                  />
+                </PieChart>
+                <div
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    pointerEvents: "none",
+                    paddingRight: 8,
+                    paddingBottom: 8,
+                  }}
                 >
-                  {categoryData.map((entry, i) => (
-                    <Cell key={i} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  contentStyle={{ fontSize: 11, borderRadius: 8 }}
-                  formatter={(v) => [`${v} aduan`]}
-                />
-              </PieChart>
-              <div style={{ flex: 1, fontSize: 11 }}>
-                {categoryData.map((c) => (
-                  <div key={c.name} style={{ marginBottom: 7 }}>
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        marginBottom: 3,
-                        color: "#333",
-                      }}
-                    >
-                      <span>{c.name}</span>
-                      <span style={{ fontWeight: 600 }}>
-                        {categoryTotal > 0
-                          ? Math.round((c.value / categoryTotal) * 100)
-                          : 0}
-                        %
-                      </span>
+                  <span
+                    style={{
+                      fontSize: 18,
+                      fontWeight: 700,
+                      color: "#0f172a",
+                      lineHeight: 1.1,
+                      fontVariantNumeric: "tabular-nums",
+                    }}
+                  >
+                    {categoryTotal}
+                  </span>
+                  <span style={{ fontSize: 10, color: "#64748b", fontWeight: 600 }}>
+                    Total
+                  </span>
+                </div>
+              </div>
+              <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 11 }}>
+                {categoryData.map((c) => {
+                  const pct =
+                    categoryTotal > 0
+                      ? Math.round((c.value / categoryTotal) * 100)
+                      : 0;
+                  return (
+                    <div key={c.name}>
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          marginBottom: 5,
+                          fontSize: 12,
+                        }}
+                      >
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 7,
+                            fontWeight: 600,
+                            color: "#0f172a",
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: 8,
+                              height: 8,
+                              borderRadius: "50%",
+                              background: c.color,
+                              display: "inline-block",
+                              flexShrink: 0,
+                            }}
+                          />
+                          {c.name}
+                        </span>
+                        <span
+                          style={{
+                            fontWeight: 700,
+                            color: "#334155",
+                            fontVariantNumeric: "tabular-nums",
+                          }}
+                        >
+                          {pct}%
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          height: 7,
+                          background: "#f1f5f9",
+                          borderRadius: 999,
+                          overflow: "hidden",
+                        }}
+                      >
+                        <div
+                          style={{
+                            height: "100%",
+                            width: `${pct}%`,
+                            background: c.color,
+                            borderRadius: 999,
+                          }}
+                        />
+                      </div>
                     </div>
-                    <ProgressBar
-                      value={
-                        categoryTotal > 0 ? (c.value / categoryTotal) * 100 : 0
-                      }
-                      color={c.color}
-                    />
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -388,14 +541,26 @@ function AdminDashboard() {
       </div>
 
       {/* Row 2: Chatbot summary + Recent complaints */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))",
+          gap: 16,
+        }}
+      >
         {/* UC026 A1: Chatbot summaries */}
-        <Card>
-          <SectionHeader title="Chatbot summary" />
+        <Card
+          style={{
+            borderRadius: 14,
+            border: "1px solid #e2e8f0",
+            boxShadow: "0 1px 3px rgba(15, 23, 42, 0.05)",
+          }}
+        >
+          <SectionHeader title="Chatbot Summary" />
           {loading ? (
             <div
               style={{
-                color: "#aaa",
+                color: "#64748b",
                 fontSize: 12,
                 padding: "20px 0",
                 textAlign: "center",
@@ -410,48 +575,65 @@ function AdminDashboard() {
                   display: "grid",
                   gridTemplateColumns: "1fr 1fr",
                   gap: 10,
-                  marginBottom: 14,
+                  marginBottom: 16,
                 }}
               >
                 {[
                   {
-                    label: "Total sessions",
+                    label: "Total Sessions",
                     value: totalChatSessions,
-                    color: "#1a4fa0",
+                    color: "#12356b",
+                    bg: "#f8fafc",
                   },
                   {
-                    label: "Active sessions",
+                    label: "Active Sessions",
                     value: openSessions,
-                    color: "#639922",
+                    color: "#15803d",
+                    bg: "#f0fdf4",
                   },
                   {
-                    label: "Closed sessions",
+                    label: "Closed Sessions",
                     value: chatSessions.filter((s) => s.status === "closed")
                       .length,
-                    color: "#888780",
+                    color: "#475569",
+                    bg: "#f8fafc",
                   },
                   {
-                    label: "Pending sessions",
+                    label: "Pending Sessions",
                     value: chatSessions.filter((s) => s.status === "pending")
                       .length,
-                    color: "#ba7517",
+                    color: "#b45309",
+                    bg: "#fffbeb",
                   },
                 ].map((s) => (
                   <div
                     key={s.label}
                     style={{
-                      background: "#f8f7f4",
-                      borderRadius: 8,
-                      padding: "10px 12px",
+                      background: s.bg,
+                      border: "1px solid #e2e8f0",
+                      borderLeft: `3px solid ${s.color}`,
+                      borderRadius: 10,
+                      padding: "11px 14px",
                     }}
                   >
                     <div
-                      style={{ fontSize: 18, fontWeight: 700, color: s.color }}
+                      style={{
+                        fontSize: 20,
+                        fontWeight: 700,
+                        color: s.color,
+                        lineHeight: 1.15,
+                        fontVariantNumeric: "tabular-nums",
+                      }}
                     >
                       {s.value}
                     </div>
                     <div
-                      style={{ fontSize: 10, color: "#888780", marginTop: 2 }}
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 600,
+                        color: "#64748b",
+                        marginTop: 3,
+                      }}
                     >
                       {s.label}
                     </div>
@@ -464,7 +646,7 @@ function AdminDashboard() {
                 <div
                   style={{
                     fontSize: 12,
-                    color: "#aaa89e",
+                    color: "#64748b",
                     textAlign: "center",
                     padding: "8px 0",
                   }}
@@ -472,111 +654,121 @@ function AdminDashboard() {
                   No data available yet.
                 </div>
               ) : (
-                <div style={{ borderTop: "1px solid #eceae4", paddingTop: 10 }}>
+                <div style={{ borderTop: "1px solid #e2e8f0", paddingTop: 12 }}>
                   <div
                     style={{
                       fontSize: 11,
-                      fontWeight: 600,
-                      color: "#555",
-                      marginBottom: 8,
+                      fontWeight: 700,
+                      color: "#475569",
+                      textTransform: "uppercase",
+                      letterSpacing: "0.04em",
+                      marginBottom: 10,
                     }}
                   >
-                    Recent chat sessions
+                    Recent Chat Sessions
                   </div>
                   <div
                     style={{
                       display: "flex",
                       flexDirection: "column",
-                      gap: 6,
-                      maxHeight: 150,
+                      gap: 7,
+                      maxHeight: 175,
                       overflowY: "auto",
+                      paddingRight: 2,
                     }}
                   >
-                    {chatSessions.slice(0, 5).map((s, i) => (
-                      <div
-                        key={i}
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          padding: "6px 8px",
-                          background: "#f8f7f4",
-                          borderRadius: 7,
-                        }}
-                      >
+                    {chatSessions.slice(0, 5).map((s, i) => {
+                      const statusLabel = s.status
+                        ? s.status.charAt(0).toUpperCase() + s.status.slice(1)
+                        : "Closed";
+                      return (
                         <div
+                          key={i}
                           style={{
                             display: "flex",
+                            justifyContent: "space-between",
                             alignItems: "center",
-                            gap: 8,
+                            padding: "8px 12px",
+                            background: "#f8fafc",
+                            border: "1px solid #f1f5f9",
+                            borderRadius: 9,
                           }}
                         >
                           <div
                             style={{
-                              width: 28,
-                              height: 28,
-                              borderRadius: "50%",
-                              background: "#e8f0fb",
                               display: "flex",
                               alignItems: "center",
-                              justifyContent: "center",
-                              fontSize: 10,
-                              fontWeight: 700,
-                              color: "#1a4fa0",
-                              flexShrink: 0,
+                              gap: 10,
                             }}
                           >
-                            {(s.user?.name || "U").charAt(0).toUpperCase()}
-                          </div>
-                          <div>
                             <div
                               style={{
+                                width: 30,
+                                height: 30,
+                                borderRadius: "50%",
+                                background: "#eff6ff",
+                                border: "1px solid #bfdbfe",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
                                 fontSize: 11,
-                                fontWeight: 600,
-                                color: "#1a1a1a",
+                                fontWeight: 700,
+                                color: "#12356b",
+                                flexShrink: 0,
                               }}
                             >
-                              {s.user?.name || "User"}
+                              {(s.user?.name || "U").charAt(0).toUpperCase()}
                             </div>
-                            <div style={{ fontSize: 10, color: "#aaa89e" }}>
-                              {s.updated_at
-                                ? new Date(s.updated_at).toLocaleString(
-                                    "en-MY",
-                                    {
-                                      day: "2-digit",
-                                      month: "short",
-                                      hour: "2-digit",
-                                      minute: "2-digit",
-                                    },
-                                  )
-                                : "—"}
+                            <div>
+                              <div
+                                style={{
+                                  fontSize: 12,
+                                  fontWeight: 600,
+                                  color: "#0f172a",
+                                }}
+                              >
+                                {s.user?.name || "User"}
+                              </div>
+                              <div style={{ fontSize: 11, color: "#64748b" }}>
+                                {s.updated_at
+                                  ? new Date(s.updated_at).toLocaleString(
+                                      "en-MY",
+                                      {
+                                        day: "2-digit",
+                                        month: "short",
+                                        hour: "2-digit",
+                                        minute: "2-digit",
+                                      },
+                                    )
+                                  : "-"}
+                              </div>
                             </div>
                           </div>
+                          <span
+                            style={{
+                              fontSize: 11,
+                              padding: "2px 9px",
+                              borderRadius: 999,
+                              fontWeight: 600,
+                              background:
+                                s.status === "open"
+                                  ? "#dbeafe"
+                                  : s.status === "pending"
+                                    ? "#fef3c7"
+                                    : "#f1f5f9",
+                              color:
+                                s.status === "open"
+                                  ? "#1d4ed8"
+                                  : s.status === "pending"
+                                    ? "#b45309"
+                                    : "#475569",
+                            }}
+                          >
+                            {statusLabel}
+                          </span>
                         </div>
-                        <span
-                          style={{
-                            fontSize: 10,
-                            padding: "2px 7px",
-                            borderRadius: 6,
-                            fontWeight: 600,
-                            background:
-                              s.status === "open"
-                                ? "#e8f0fb"
-                                : s.status === "pending"
-                                  ? "#faeeda"
-                                  : "#f1efe8",
-                            color:
-                              s.status === "open"
-                                ? "#1a4fa0"
-                                : s.status === "pending"
-                                  ? "#854f0b"
-                                  : "#555",
-                          }}
-                        >
-                          {s.status}
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -585,11 +777,27 @@ function AdminDashboard() {
         </Card>
 
         {/* UC026 A2: Recent complaints */}
-        <Card>
+        <Card
+          style={{
+            borderRadius: 14,
+            border: "1px solid #e2e8f0",
+            boxShadow: "0 1px 3px rgba(15, 23, 42, 0.05)",
+          }}
+        >
           <SectionHeader
-            title="Recent complaints"
+            title="Recent Complaints"
             right={
-              <Btn small onClick={() => navigate("/admin/complaints")}>
+              <Btn
+                small
+                onClick={() => navigate("/admin/complaints")}
+                style={{
+                  borderRadius: 8,
+                  background: "#ffffff",
+                  border: "1px solid #cbd5e1",
+                  color: "#12356b",
+                  fontWeight: 600,
+                }}
+              >
                 View all
               </Btn>
             }
@@ -597,7 +805,7 @@ function AdminDashboard() {
           {loading ? (
             <div
               style={{
-                color: "#aaa",
+                color: "#64748b",
                 fontSize: 12,
                 padding: "20px 0",
                 textAlign: "center",
@@ -608,7 +816,7 @@ function AdminDashboard() {
           ) : recentComplaints.length === 0 ? (
             <div
               style={{
-                color: "#aaa",
+                color: "#64748b",
                 fontSize: 12,
                 padding: "20px 0",
                 textAlign: "center",
@@ -617,65 +825,96 @@ function AdminDashboard() {
               No data available yet.
             </div>
           ) : (
-            <table
+            <div
               style={{
-                width: "100%",
-                borderCollapse: "collapse",
-                fontSize: 12,
+                overflowX: "auto",
+                border: "1px solid #e2e8f0",
+                borderRadius: 10,
               }}
             >
-              <thead>
-                <tr>
-                  {["Title", "Category", "Status"].map((h) => (
-                    <th
-                      key={h}
-                      style={{
-                        textAlign: "left",
-                        padding: "6px 8px",
-                        fontSize: 11,
-                        fontWeight: 600,
-                        color: "#888780",
-                        borderBottom: "1px solid #eceae4",
-                      }}
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {recentComplaints.map((c, i) => (
+              <table
+                style={{
+                  width: "100%",
+                  borderCollapse: "collapse",
+                  fontSize: 12,
+                }}
+              >
+                <thead>
                   <tr
-                    key={i}
                     style={{
-                      borderBottom:
-                        i < recentComplaints.length - 1
-                          ? "1px solid #f1efe8"
-                          : "none",
+                      background: "#f8fafc",
+                      borderBottom: "1px solid #e2e8f0",
                     }}
                   >
-                    <td
+                    {["Title", "Category", "Status"].map((h) => (
+                      <th
+                        key={h}
+                        style={{
+                          textAlign: "left",
+                          padding: "9px 12px",
+                          fontSize: 11,
+                          fontWeight: 700,
+                          color: "#334155",
+                          textTransform: "uppercase",
+                          letterSpacing: "0.04em",
+                        }}
+                      >
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentComplaints.map((c, i) => (
+                    <tr
+                      key={i}
+                      onClick={() => navigate("/admin/complaints")}
                       style={{
-                        padding: "8px 8px",
-                        color: "#333",
-                        maxWidth: 160,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
+                        borderBottom:
+                          i < recentComplaints.length - 1
+                            ? "1px solid #f1f5f9"
+                            : "none",
+                        background: "#ffffff",
+                        cursor: "pointer",
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.background = "#f8fafc";
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.background = "#ffffff";
                       }}
                     >
-                      {c.title}
-                    </td>
-                    <td style={{ padding: "8px 8px", color: "#888780" }}>
-                      {c.category}
-                    </td>
-                    <td style={{ padding: "8px 8px" }}>
-                      <StatusBadge status={c.status} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                      <td
+                        title={c.title}
+                        style={{
+                          padding: "11px 12px",
+                          color: "#0f172a",
+                          fontWeight: 500,
+                          maxWidth: 220,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {c.title}
+                      </td>
+                      <td
+                        style={{
+                          padding: "11px 12px",
+                          color: "#475569",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {c.category}
+                      </td>
+                      <td style={{ padding: "11px 12px", whiteSpace: "nowrap" }}>
+                        <StatusBadge status={c.status} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </Card>
       </div>
