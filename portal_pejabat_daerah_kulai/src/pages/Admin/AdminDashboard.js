@@ -53,7 +53,10 @@ function AdminDashboard() {
           headers: { Accept: "application/json" },
         }),
         fetch(`${API_BASE}/conversations`, {
-          headers: { Accept: "application/json" },
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${localStorage.getItem("authToken")}`,
+          },
         }),
       ]);
 

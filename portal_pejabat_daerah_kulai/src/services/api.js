@@ -357,34 +357,22 @@ export const complaintAPI = {
   //   }
   // },
 export const chatbotAPI = {
-  sendMessage: async (message) => {
-    try {
-      console.log("📤 Sending to backend:", message);
-
-      const res = await fetch("http://127.0.0.1:8000/api/chat", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ message })
-      });
-
-      const data = await res.json();
-
-      console.log("📥 Backend response:", data);
-
-      return {
-        data: {
-          reply: data.reply,
-          source: data.source,
-          timestamp: new Date().toISOString()
-        }
-      };
-
-    } catch (error) {
-      console.error("❌ Chatbot API error:", error);
-      throw error;
-    }
+  // Ask the AI agent. `history` = earlier messages [{ sender, text }].
+  // The token tells the backend whose complaints may be read (guests have none).
+  sendMessage: async (message, history = []) => {
+    const token = localStorage.getItem("authToken");
+    const res = await fetch(`${API_BASE_URL}/chat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ message, history }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.message || "Chatbot request failed");
+    return { data };
   },
 
   getChatHistory: async () => {
@@ -595,6 +583,19 @@ export const chatAPI = {
     return res.json();
   },
 
+  // mark the other party's messages as read (triggers a real-time read receipt)
+  markAsRead: async (conversationId, readerId) => {
+    const res = await fetch(
+      `http://127.0.0.1:8000/api/messages/${conversationId}/read`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ reader_id: readerId }),
+      }
+    );
+    return res.json();
+  },
+
   // check if user has sent any messages
   checkUserHasConversation: async (userId) => {
     const res = await fetch(
@@ -612,8 +613,10 @@ export const chatAPI = {
 export const adminChatAPI = {
   // get all conversations
   getConversations: async () => {
-    const res = await fetch("http://127.0.0.1:8000/api/conversations");
-    return res.json();
+    const res = await fetch(`${API_BASE_URL}/conversations`, { headers: authHeaders() });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.message || "Failed to load conversations");
+    return data;
   },
 
   // get messages
@@ -639,5 +642,54 @@ export const adminChatAPI = {
     });
 
     return res.json();
+  },
+
+  // mark the user's messages as read (triggers a real-time read receipt)
+  markAsRead: (conversationId, readerId) =>
+    chatAPI.markAsRead(conversationId, readerId),
+};
+
+// ============================================
+// AI ESCALATION INTELLIGENCE (Laravel Backend)
+// ============================================
+const authHeaders = () => ({
+  "Content-Type": "application/json",
+  Accept: "application/json",
+  Authorization: `Bearer ${localStorage.getItem("authToken")}`,
+});
+
+export const escalationAPI = {
+  // Citizen: send the AI chatbot conversation that happened before hand-off
+  sendHandoffTranscript: async (conversationId, messages) => {
+    const res = await fetch(`${API_BASE_URL}/conversations/${conversationId}/handoff`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ messages }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.message || "Failed to send hand-off transcript");
+    return data;
+  },
+
+  // Admin: read the AI analysis + chatbot transcript
+  getInsights: async (conversationId) => {
+    const res = await fetch(`${API_BASE_URL}/admin/conversations/${conversationId}/insights`, {
+      headers: authHeaders(),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.message || "Failed to load AI insights");
+    return data;
+  },
+
+  // Admin: run the AI analysis now (force = re-analyse even if unchanged)
+  analyseNow: async (conversationId, force = false) => {
+    const res = await fetch(`${API_BASE_URL}/admin/conversations/${conversationId}/insights`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ force }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.message || "AI analysis failed");
+    return data;
   },
 };
