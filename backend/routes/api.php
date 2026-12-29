@@ -112,12 +112,16 @@ Route::middleware(['auth:sanctum', 'staff_or_admin'])->group(function () {
     Route::get('/admin/conversations/{id}/insights', [EscalationController::class, 'show']);
     Route::post('/admin/conversations/{id}/insights', [EscalationController::class, 'refresh']);
 
-    // FAQ Management (UC032, UC043)
+    // FAQ Management — Staff & Admin (UC032, UC040, UC041, UC043)
     Route::prefix('admin/faq')->group(function () {
         Route::get('/', [FaqController::class, 'adminIndex']);
-        Route::post('/', [FaqController::class, 'store']);
-        Route::put('/{id}', [FaqController::class, 'update']);
-        Route::delete('/{id}', [FaqController::class, 'destroy']);
+        Route::get('/submissions', [FaqController::class, 'submissionsIndex']);
+        Route::post('/submissions', [FaqController::class, 'storeSubmission']);
+        Route::put('/submissions/{submissionId}', [FaqController::class, 'resubmitSubmission']);
+        Route::post('/semantic-check', [FaqController::class, 'semanticCheck']);
+        Route::post('/{id}/merge-keywords', [FaqController::class, 'mergeKeywords']);
+        Route::get('/{id}/versions', [FaqController::class, 'versions']);
+        Route::patch('/{id}/extend-expiry', [FaqController::class, 'extendExpiry']);
     });
 
     // Staff / Admin Profile (UC004-UC006)
@@ -177,6 +181,19 @@ Route::middleware(['auth:sanctum', 'admin'])->group(function () {
         Route::get('/{id}', [ComplaintCategoryController::class, 'show']);
         Route::put('/{id}', [ComplaintCategoryController::class, 'update']);
         Route::delete('/{id}', [ComplaintCategoryController::class, 'destroy']);
+    });
+
+    // FAQ Governance — Admin Only (UC032 direct publish/delete, UC044, UC045 restore, UC046 Recycle Bin)
+    Route::prefix('admin/faq')->group(function () {
+        Route::get('/bin', [FaqController::class, 'binIndex']);
+        Route::post('/', [FaqController::class, 'store']);
+        Route::put('/{id}', [FaqController::class, 'update']);
+        Route::delete('/{id}', [FaqController::class, 'destroy']);
+        Route::post('/{id}/restore', [FaqController::class, 'restore']);
+        Route::delete('/{id}/force', [FaqController::class, 'forceDestroy']);
+        Route::post('/{id}/versions/{versionId}/restore', [FaqController::class, 'restoreVersion']);
+        Route::post('/submissions/{submissionId}/approve', [FaqController::class, 'approveSubmission']);
+        Route::post('/submissions/{submissionId}/reject', [FaqController::class, 'rejectSubmission']);
     });
 
     // Dashboard & Analytics Summary (UC025-UC028, UC037-UC039)

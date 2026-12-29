@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Faq;
 use App\Services\ChatbotAgentService;
 use App\Services\ChatbotToolService;
 use Illuminate\Http\JsonResponse;
@@ -24,6 +25,9 @@ class ChatbotController extends Controller
             'history.*.sender' => 'required|string|in:user,bot',
             'history.*.text' => 'required|string|max:5000',
         ]);
+
+        // Ensure overdue FAQs are auto-unpublished before the AI agent reads the knowledge base
+        Faq::expireOverdue();
 
         // The agent may call Gemini several times; PHP's default limit is 30 s.
         set_time_limit(150);
