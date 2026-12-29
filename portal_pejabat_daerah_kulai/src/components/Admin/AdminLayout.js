@@ -7,19 +7,19 @@ const NAV_ITEMS = [
   {
     label: 'Overview',
     items: [
-      { path: '/admin/dashboard', label: 'Dashboard', icon: 'dashboard' },
+      { path: '/admin/dashboard', label: 'Dashboard', icon: 'dashboard', adminOnly: true },
     ],
   },
   {
     label: 'Modules',
     items: [
-      { path: '/admin/complaints',  label: 'Complaint Management',  icon: 'complaint'},
-      { path: '/admin/categories',  label: 'Manage Categories',     icon: 'categories' },
-      { path: '/admin/chatbot',     label: 'AI Chatbot',            icon: 'chatbot' },
+      { path: '/admin/complaints',  label: 'Complaint Management',  icon: 'complaint', adminOnly: true },
+      { path: '/admin/categories',  label: 'Manage Categories',     icon: 'categories', adminOnly: true },
+      { path: '/admin/chatbot',     label: 'AI Chatbot',            icon: 'chatbot', adminOnly: true },
       { path: '/admin/real-agent',  label: 'Real Agent',            icon: 'chatbot' },
       { path: '/admin/users',       label: 'User Management',       icon: 'users', adminOnly: true },
       { path: '/admin/faq',         label: 'FAQs & Knowledge Base', icon: 'faq' },
-      { path: '/admin/analytics',   label: 'Analytics & Reports',   icon: 'analytics' },
+      { path: '/admin/analytics',   label: 'Analytics & Reports',   icon: 'analytics', adminOnly: true },
       { path: '/admin/profile',     label: 'My Profile',            icon: 'profile' },
 
     ],
@@ -153,7 +153,13 @@ function AdminLayout({ children }) {
 
         {/* Nav */}
         <nav style={{ flex: 1, overflowY: 'auto', padding: '10px 0' }}>
-          {NAV_ITEMS.map((section) => (
+          {NAV_ITEMS.map((section) => {
+            const currentRole = user?.role || JSON.parse(localStorage.getItem('user') || '{}').role;
+            const visibleItems = section.items.filter(
+              (item) => !item.adminOnly || currentRole === 'admin'
+            );
+            if (visibleItems.length === 0) return null;
+            return (
             <div key={section.label} style={{ marginBottom: 6 }}>
               <div style={{
                 fontSize: 10,
@@ -165,9 +171,8 @@ function AdminLayout({ children }) {
               }}>
                 {section.label}
               </div>
-              {section.items
-                .filter((item) => !item.adminOnly || JSON.parse(localStorage.getItem('user') || '{}').role === 'admin')
-                .map((item) => {                const active = isActive(item.path);
+              {visibleItems.map((item) => {
+                const active = isActive(item.path);
                 return (
                   <Link
                     key={item.path}
@@ -204,7 +209,8 @@ function AdminLayout({ children }) {
                 );
               })}
             </div>
-          ))}
+            );
+          })}
         </nav>
 
         {/* Admin user */}

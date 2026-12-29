@@ -41,7 +41,7 @@ function AdminRoute({ component: Component, adminOnly = false }) {
   }
 
   if (adminOnly && user.role !== 'admin') {
-    return <Navigate to="/admin/dashboard" replace />;
+    return <Navigate to="/admin/real-agent" replace />;
   }
 
   return (
@@ -55,8 +55,11 @@ function AdminRoute({ component: Component, adminOnly = false }) {
 function PublicRoute({ children }) {
   const user = JSON.parse(localStorage.getItem('user') || '{}');
 
-  if (user && ['admin', 'staff'].includes(user.role)) {
+  if (user?.role === 'admin') {
     return <Navigate to="/admin/dashboard" replace />;
+  }
+  if (user?.role === 'staff') {
+    return <Navigate to="/admin/real-agent" replace />;
   }
 
   return children;
@@ -199,18 +202,30 @@ function App() {
           }
         />
 
-        {/* ── Admin routes (protected, with AdminLayout sidebar) ────── */}
-        <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
-        <Route path="/admin/dashboard"  element={<AdminRoute component={AdminDashboard} />} />
-        <Route path="/admin/complaints"      element={<AdminRoute component={AdminComplaints} />} />
-        <Route path="/admin/complaints/:id"  element={<AdminRoute component={AdminComplaintDetails} />} />
-        <Route path="/admin/categories"      element={<AdminRoute component={AdminCategories} />} />
-        <Route path="/admin/chatbot"    element={<AdminRoute component={AdminChatbot} />} />
-        <Route path="/admin/users"      element={<AdminRoute component={AdminUsers} adminOnly />} />
-        <Route path="/admin/faq"        element={<AdminRoute component={AdminFAQ} />} />
-        <Route path="/admin/analytics"  element={<AdminRoute component={AdminAnalytics} />} />
-        <Route path="/admin/real-agent" element={<AdminRoute component={AdminRealAgent} />} />
-        <Route path="/admin/profile" element={<AdminRoute component={AdminProfilePage} />} />        
+        {/* ── Admin & Staff routes (RBAC per V2 Use Case Diagram) ───── */}
+        <Route
+          path="/admin"
+          element={
+            <Navigate
+              to={
+                JSON.parse(localStorage.getItem('user') || '{}')?.role === 'staff'
+                  ? '/admin/real-agent'
+                  : '/admin/dashboard'
+              }
+              replace
+            />
+          }
+        />
+        <Route path="/admin/dashboard"      element={<AdminRoute component={AdminDashboard} adminOnly />} />
+        <Route path="/admin/complaints"     element={<AdminRoute component={AdminComplaints} adminOnly />} />
+        <Route path="/admin/complaints/:id" element={<AdminRoute component={AdminComplaintDetails} adminOnly />} />
+        <Route path="/admin/categories"     element={<AdminRoute component={AdminCategories} adminOnly />} />
+        <Route path="/admin/chatbot"        element={<AdminRoute component={AdminChatbot} adminOnly />} />
+        <Route path="/admin/users"          element={<AdminRoute component={AdminUsers} adminOnly />} />
+        <Route path="/admin/faq"            element={<AdminRoute component={AdminFAQ} />} />
+        <Route path="/admin/analytics"      element={<AdminRoute component={AdminAnalytics} adminOnly />} />
+        <Route path="/admin/real-agent"     element={<AdminRoute component={AdminRealAgent} />} />
+        <Route path="/admin/profile"        element={<AdminRoute component={AdminProfilePage} />} />        
         {/* Fallback */}
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>

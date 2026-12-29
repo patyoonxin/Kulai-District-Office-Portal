@@ -35,7 +35,8 @@ return Application::configure(basePath: dirname(__DIR__))
         | by a short name in route definitions (e.g., ->middleware('admin')).
         */
         $middleware->alias([
-            'admin' => \App\Http\Middleware\EnsureAdmin::class,
+            'admin'          => \App\Http\Middleware\EnsureAdmin::class,
+            'staff_or_admin' => \App\Http\Middleware\EnsureAdminOrStaff::class,
         ]);
     })
 

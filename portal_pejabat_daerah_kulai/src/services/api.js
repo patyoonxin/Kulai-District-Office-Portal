@@ -273,7 +273,7 @@ export const complaintAPI = {
     params.append('page', filters.page || 1);
 
     const res = await fetch(`${API_BASE_URL}/admin/complaints/search?${params.toString()}`, {
-      headers: { Accept: 'application/json' },
+      headers: authHeaders(),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data?.message || 'Search failed');
@@ -579,7 +579,7 @@ export const faqAPI = {
 export const categoryAPI = {
   getAllCategories: async () => {
     const res = await fetch(`${API_BASE_URL}/admin/complaint-categories`, {
-      headers: { Accept: 'application/json' },
+      headers: authHeaders(),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data?.message || 'Failed to load categories');

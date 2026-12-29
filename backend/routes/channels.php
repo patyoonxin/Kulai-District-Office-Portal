@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Broadcast;
 */
 
 Broadcast::channel('conversation.{conversationId}', function ($user, $conversationId) {
-    if ($user->role === 'admin') {
+    if (in_array($user->role, ['admin', 'staff'], true)) {
         return ['id' => $user->id, 'name' => $user->name, 'role' => $user->role];
     }
 
@@ -27,5 +27,5 @@ Broadcast::channel('conversation.{conversationId}', function ($user, $conversati
 });
 
 Broadcast::channel('admin.chats', function ($user) {
-    return $user->role === 'admin';
+    return in_array($user->role, ['admin', 'staff'], true);
 });
