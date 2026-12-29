@@ -58,17 +58,6 @@ function getSourceStyle(source) {
   return badgeCache[key];
 }
 
-const TYPE_BADGE = {
-  Question: { bg: "#e8f0fb", color: "#1a4fa0" },
-  Request: { bg: "#eaf3de", color: "#3b6d11" },
-  Complaint: { bg: "#fcebeb", color: "#a32d2d" },
-  Feedback: { bg: "#eeedfe", color: "#534ab7" },
-  Greeting: { bg: "#e1f5ee", color: "#1a6648" },
-  Inquiry: { bg: "#e8f0fb", color: "#1a4fa0" },
-  Other: { bg: "#f1efe8", color: "#555450" },
-  Unclear: { bg: "#faeeda", color: "#854f0b" },
-};
-
 function SourceBadge({ source }) {
   const label = source || "General";
   const s = getSourceStyle(label);
@@ -90,53 +79,6 @@ function SourceBadge({ source }) {
   );
 }
 
-function TypeBadge({ type }) {
-  const s = TYPE_BADGE[type] || { bg: "#f1efe8", color: "#555" };
-  return (
-    <span
-      style={{
-        background: s.bg,
-        color: s.color,
-        padding: "2px 9px",
-        borderRadius: 6,
-        fontSize: 11,
-        fontWeight: 600,
-      }}
-    >
-      {type || "—"}
-    </span>
-  );
-}
-
-function ProgressBar({ value, max }) {
-  const pct = max > 0 ? (value / max) * 100 : 0;
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-      <div
-        style={{
-          flex: 1,
-          height: 6,
-          background: "#eceae4",
-          borderRadius: 4,
-          overflow: "hidden",
-        }}
-      >
-        <div
-          style={{
-            height: "100%",
-            width: `${pct}%`,
-            background: "#1a4fa0",
-            borderRadius: 4,
-          }}
-        />
-      </div>
-      <span style={{ fontSize: 11, color: "#888780", minWidth: 32 }}>
-        {Math.round(pct)}%
-      </span>
-    </div>
-  );
-}
-
 function AdminChatbot() {
   // UC022 state
   const [data, setData] = useState(null);
@@ -148,12 +90,6 @@ function AdminChatbot() {
   const [interpLoading, setInterpLoading] = useState(false);
   const [interpError, setInterpError] = useState("");
   const [interpRan, setInterpRan] = useState(false);
-
-  // UC024 state
-  const [catRows, setCatRows] = useState([]);
-  const [catLoading, setCatLoading] = useState(false);
-  const [catError, setCatError] = useState("");
-  const [catRan, setCatRan] = useState(false);
 
   // Expandable category rows
   const [expandedCategory, setExpandedCategory] = useState(null);
@@ -194,43 +130,6 @@ function AdminChatbot() {
       setInterpLoading(false);
     }
   }, []);
-
-  // ── UC024: Categorize unprocessed queries via Gemini (persisted in DB) ────
-  const fetchCategorize = useCallback(async () => {
-    setCatLoading(true);
-    setCatError("");
-    setCatRan(true);
-    try {
-      const res = await fetch(`${API_BASE}/admin/chatbot/categorize`, {
-        method: "POST",
-        headers: getAuthHeaders(),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok || json.categorize_failed) {
-        throw new Error(
-          json.error ||
-            json.message ||
-            "Categorisation failed. Please try again.",
-        );
-      }
-      // Build category rows grouped by persisted topic
-      const grouped = {};
-      (json.results || []).forEach((r) => {
-        const topic = r.topic || "Other";
-        if (!grouped[topic])
-          grouped[topic] = { topic, count: 0, type: r.type, sample: r.query };
-        grouped[topic].count++;
-        if (!grouped[topic].type) grouped[topic].type = r.type;
-        if (!grouped[topic].sample) grouped[topic].sample = r.query;
-      });
-      setCatRows(Object.values(grouped).sort((a, b) => b.count - a.count));
-      fetchAnalytics();
-    } catch (err) {
-      setCatError(err.message || "Categorisation failed. Please try again.");
-    } finally {
-      setCatLoading(false);
-    }
-  }, [fetchAnalytics]);
 
   // ── Generate FAQ from conversations ───────────────────────────────────────
   const [faqGenLoading, setFaqGenLoading] = React.useState(false);
@@ -314,8 +213,6 @@ function AdminChatbot() {
   const stats = data?.stats ?? { open: 0, closed: 0, pending: 0 };
   const daily = data?.daily_sessions ?? [];
   const questions = data?.common_questions ?? [];
-
-  const totalCatCount = catRows.reduce((s, r) => s + r.count, 0);
 
   if (error) {
     return (
@@ -908,166 +805,6 @@ function AdminChatbot() {
                     </tr>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-
-      {/* UC024: Categorize user queries using AI */}
-      <Card style={{ ...cardStyle, marginBottom: 16 }}>
-        <SectionHeader
-          title="Categorize User Queries Using AI"
-          right={
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              {catError && (
-                <span style={{ fontSize: 11, color: "#991b1b" }}>
-                  {catError}
-                </span>
-              )}
-              <Btn
-                primary
-                small
-                onClick={fetchCategorize}
-                style={{
-                  ...primaryBtnStyle,
-                  opacity: catLoading ? 0.6 : 1,
-                }}
-              >
-                {catLoading ? "Running..." : "Run Categorization"}
-              </Btn>
-            </div>
-          }
-        />
-        {!catRan ? (
-          <div
-            style={{
-              padding: "18px 0",
-              textAlign: "center",
-              color: "#64748b",
-              fontSize: 12,
-            }}
-          >
-            Click <strong>"Run Categorization"</strong> to classify user queries
-            by topic and type using Gemini AI.
-          </div>
-        ) : catLoading ? (
-          <div
-            style={{
-              padding: "18px 0",
-              textAlign: "center",
-              color: "#64748b",
-              fontSize: 12,
-            }}
-          >
-            Categorizing via Gemini API...
-          </div>
-        ) : catRows.length === 0 ? (
-          <div
-            style={{
-              padding: "18px 0",
-              textAlign: "center",
-              color: "#64748b",
-              fontSize: 12,
-            }}
-          >
-            No query data available for categorization.
-          </div>
-        ) : (
-          <div
-            style={{
-              overflowX: "auto",
-              border: "1px solid #e2e8f0",
-              borderRadius: 10,
-            }}
-          >
-            <table
-              style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}
-            >
-              <thead>
-                <tr
-                  style={{
-                    background: "#f8fafc",
-                    borderBottom: "1px solid #e2e8f0",
-                  }}
-                >
-                  {[
-                    "Category",
-                    "Queries",
-                    "Distribution",
-                    "Query Type",
-                    "Sample Message",
-                  ].map((h) => (
-                    <th
-                      key={h}
-                      style={{
-                        textAlign: "left",
-                        padding: "9px 12px",
-                        fontSize: 11,
-                        fontWeight: 700,
-                        color: "#334155",
-                        textTransform: "uppercase",
-                        letterSpacing: "0.04em",
-                      }}
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {catRows.map((r, i) => (
-                  <tr
-                    key={i}
-                    style={{
-                      borderBottom:
-                        i < catRows.length - 1 ? "1px solid #f1f5f9" : "none",
-                      background: "#ffffff",
-                    }}
-                  >
-                    <td
-                      style={{
-                        padding: "10px 12px",
-                        fontWeight: 700,
-                        color: "#12356b",
-                      }}
-                    >
-                      {r.topic}
-                    </td>
-                    <td
-                      style={{
-                        padding: "10px 12px",
-                        color: "#475569",
-                        fontVariantNumeric: "tabular-nums",
-                      }}
-                    >
-                      {r.count} {r.count === 1 ? "query" : "queries"}
-                    </td>
-                    <td style={{ padding: "10px 12px", minWidth: 200 }}>
-                      <ProgressBar value={r.count} max={totalCatCount} />
-                    </td>
-                    <td style={{ padding: "10px 12px" }}>
-                      {r.type ? (
-                        <TypeBadge type={r.type} />
-                      ) : (
-                        <span style={{ color: "#94a3b8" }}>-</span>
-                      )}
-                    </td>
-                    <td
-                      title={r.sample || "-"}
-                      style={{
-                        padding: "10px 12px",
-                        color: "#475569",
-                        maxWidth: 200,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {r.sample || "-"}
-                    </td>
-                  </tr>
-                ))}
               </tbody>
             </table>
           </div>
