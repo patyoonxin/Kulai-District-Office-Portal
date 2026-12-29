@@ -16,12 +16,13 @@ export const authAPI = {
     return axios.post("http://127.0.0.1:8000/api/login", payload);
   },
 
-   register: async (name, phoneNo, password, password_confirmation) => {
+   register: async (name, phoneNo, email, password, password_confirmation) => {
     const response = await axios.post(
       "http://127.0.0.1:8000/api/register",
       {
         name: name,
         phone_number: phoneNo,
+        email: email,
         password: password,
         password_confirmation: password_confirmation
       }
@@ -55,9 +56,9 @@ export const authAPI = {
     return { data: { message: 'Password changed successfully' } };
   },
 
-  sendOtp: async (phoneNo) => {
+  sendOtp: async (email) => {
   return axios.post("http://127.0.0.1:8000/api/send-otp", {
-    phone_number: phoneNo
+    email: email
   });
   },
 

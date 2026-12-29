@@ -242,11 +242,20 @@ Route::put('/admin/profile', [AdminProfileController::class, 'update']);
 Route::post('/admin/change-password', [AdminProfileController::class, 'changePassword']);
 
 // Admin users
-Route::get('/admin/users', [AdminUserController::class, 'index']);
+/*Route::get('/admin/users', [AdminUserController::class, 'index']);
 Route::put('/admin/users/{id}', [AdminUserController::class, 'update']);
 Route::patch('/admin/users/{id}/role', [AdminUserController::class, 'updateRole']);
-Route::delete('/admin/users/{id}', [AdminUserController::class, 'destroy']);
+Route::delete('/admin/users/{id}', [AdminUserController::class, 'destroy']); */
 Route::middleware('auth:sanctum')->get('/admin/profile', [AdminProfileController::class, 'getProfile']);
+
+// User Management — Admin only (Staff blocked)
+Route::middleware(['auth:sanctum', 'admin'])->prefix('admin/users')->group(function () {
+    Route::get('/', [AdminUserController::class, 'index']);
+    Route::post('/', [AdminUserController::class, 'store']);
+    Route::put('/{id}', [AdminUserController::class, 'update']);
+    Route::patch('/{id}/role', [AdminUserController::class, 'updateRole']);
+    Route::delete('/{id}', [AdminUserController::class, 'destroy']);
+});
 
 // Dashboard stats
 Route::get('/dashboard/stats', [DashboardController::class, 'stats']);
@@ -254,7 +263,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AdminUserController::class, 'me']);
 
     Route::get('/users', [AdminUserController::class, 'index']);
-    Route::post('/admin/users', [AdminUserController::class, 'store']);
+    //Route::post('/admin/users', [AdminUserController::class, 'store']);
     Route::put('/users/{id}', [AdminUserController::class, 'update']);
     Route::patch('/users/{id}/role', [AdminUserController::class, 'updateRole']);
     Route::delete('/users/{id}', [AdminUserController::class, 'destroy']);

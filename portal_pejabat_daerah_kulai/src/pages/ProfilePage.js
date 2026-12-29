@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import axios from "axios";
 import Navbar from '../components/Common/Navbar';
 import { UserIcon, EnvelopeIcon, PhoneIcon, LockClosedIcon } from "@heroicons/react/24/solid";
+import PasswordInput from '../components/Common/PasswordInput';
+import PasswordStrength, { isStrongPassword } from '../components/Common/PasswordStrength';
 
 const ProfilePage = ({ setUser: setGlobalUser }) => {
   const [user, setUser] = useState(null);
@@ -54,6 +56,10 @@ const ProfilePage = ({ setUser: setGlobalUser }) => {
   };
 
   const handleChangePassword = async () => {
+        if (!isStrongPassword(passwordData.new_password)) {
+      showError('Password does not meet all the requirements');
+      return;
+    }
     try {
       const token = localStorage.getItem("authToken");
       await axios.post("http://127.0.0.1:8000/api/change-password", passwordData, {
@@ -191,17 +197,19 @@ const ProfilePage = ({ setUser: setGlobalUser }) => {
             <div className="space-y-4">
               <div className="form-group">
                 <label className="form-label">Current Password</label>
-                <input type="password" name="current_password" value={passwordData.current_password}
+                <PasswordInput name="current_password" value={passwordData.current_password}
                   onChange={handlePasswordChange} className="form-input" placeholder="••••••••" />
               </div>
               <div className="form-group">
                 <label className="form-label">New Password</label>
-                <input type="password" name="new_password" value={passwordData.new_password}
+                <PasswordInput name="new_password" value={passwordData.new_password}
                   onChange={handlePasswordChange} className="form-input" placeholder="••••••••" />
+                <PasswordStrength password={passwordData.new_password} />
               </div>
+              
               <div className="form-group">
                 <label className="form-label">Confirm New Password</label>
-                <input type="password" name="new_password_confirmation" value={passwordData.new_password_confirmation}
+                <PasswordInput name="new_password_confirmation" value={passwordData.new_password_confirmation}
                   onChange={handlePasswordChange} className="form-input" placeholder="••••••••" />
               </div>
               <div className="flex space-x-3 pt-2">
