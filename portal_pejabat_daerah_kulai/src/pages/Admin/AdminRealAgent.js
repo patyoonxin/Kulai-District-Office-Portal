@@ -10,6 +10,9 @@ const t = (_key, fallback) => fallback;
 
 const URGENCY_RANK = { High: 3, Medium: 2, Low: 1 };
 
+// Admin and staff both answer citizens in the live chat.
+const isAgent = (role) => role === "admin" || role === "staff";
+
 /**
  * Admin Live Agent inbox — real-time over WebSocket (Laravel Reverb).
  *  - private channel `admin.chats`        : every new message → live sidebar
@@ -51,7 +54,8 @@ function AdminRealAgent() {
   const formatMessage = (msg) => ({
     id: msg.id,
     text: msg.message,
-    sender: msg.sender?.role === "admin" ? "admin" : "user",
+    sender: isAgent(msg.sender?.role) ? "agent" : "user",
+    roleLabel: msg.sender?.role === "staff" ? "Staff" : "Admin",
     senderName: msg.sender?.name || `User #${msg.sender_id}`,
     timestamp: new Date(msg.created_at),
     isRead: !!msg.is_read,
@@ -195,7 +199,7 @@ function AdminRealAgent() {
           }
 
           const isOpen = msg.conversation_id === selectedIdRef.current;
-          const fromUser = msg.sender?.role !== "admin";
+          const fromUser = !isAgent(msg.sender?.role);
 
           return sortByLatest(
             prev.map((c) =>
@@ -256,14 +260,14 @@ function AdminRealAgent() {
         setMessages((prev) =>
           prev.some((m) => m.id === msg.id) ? prev : [...prev, formatMessage(msg)]
         );
-        if (msg.sender?.role !== "admin") {
+        if (!isAgent(msg.sender?.role)) {
           adminChatAPI.markAsRead(msg.conversation_id, adminId).catch(() => {});
         }
       },
       onRead: (e) => {
         if (parseInt(e.reader_id) === adminId) return;
         setMessages((prev) =>
-          prev.map((m) => (m.sender === "admin" ? { ...m, isRead: true } : m))
+          prev.map((m) => (m.sender === "agent" ? { ...m, isRead: true } : m))
         );
       },
       onReconnect: () => {
@@ -273,7 +277,7 @@ function AdminRealAgent() {
     }
   );
 
-  const userOnline = others.some((m) => m.role !== "admin");
+  const userOnline = others.some((m) => !isAgent(m.role));
 
   // =========================
   // SCROLL
@@ -317,7 +321,7 @@ function AdminRealAgent() {
       ? new Date(value).toLocaleTimeString("en-MY", { hour: "2-digit", minute: "2-digit" })
       : "";
 
-  const lastAdminMessageId = [...messages].reverse().find((m) => m.sender === "admin")?.id;
+  const lastAgentMessageId = [...messages].reverse().find((m) => m.sender === "agent")?.id;
   const selectedSummary = conversations.find((c) => c.id === selectedConversation?.id);
 
   // Inbox order: latest activity, or most urgent first (then latest).
@@ -489,20 +493,20 @@ function AdminRealAgent() {
           {messages.map((msg) => (
             <div
               key={msg.id}
-              className={`flex ${msg.sender === "admin" ? "justify-end" : "justify-start"}`}
+              className={`flex ${msg.sender === "agent" ? "justify-end" : "justify-start"}`}
             >
               <div className="flex flex-col max-w-xs">
                 <div
                   className={`text-xs text-gray-500 mb-1 px-1 ${
-                    msg.sender === "admin" ? "text-right" : ""
+                    msg.sender === "agent" ? "text-right" : ""
                   }`}
                 >
-                  {msg.sender === "admin" ? `Admin · ${msg.senderName}` : msg.senderName}
+                  {msg.sender === "agent" ? `${msg.roleLabel} · ${msg.senderName}` : msg.senderName}
                 </div>
 
                 <div
                   className={`px-4 py-2 rounded-xl whitespace-pre-wrap break-words ${
-                    msg.sender === "admin" ? "bg-blue-600 text-white" : "bg-white border"
+                    msg.sender === "agent" ? "bg-blue-600 text-white" : "bg-white border"
                   }`}
                 >
                   {msg.text}
@@ -510,11 +514,11 @@ function AdminRealAgent() {
 
                 <div
                   className={`text-[11px] text-gray-400 mt-1 px-1 ${
-                    msg.sender === "admin" ? "text-right" : ""
+                    msg.sender === "agent" ? "text-right" : ""
                   }`}
                 >
                   {formatTime(msg.timestamp)}
-                  {msg.id === lastAdminMessageId && msg.isRead && " · Seen"}
+                  {msg.id === lastAgentMessageId && msg.isRead && " · Seen"}
                 </div>
               </div>
             </div>
