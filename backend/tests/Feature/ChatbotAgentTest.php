@@ -168,10 +168,11 @@ class ChatbotAgentTest extends TestCase
         $this->assertSame([], $this->lastFunctionResult()['available_topics']);
     }
 
-    public function test_conversation_list_is_admin_only(): void
+    public function test_conversation_list_is_for_admin_and_staff_only(): void
     {
         $this->getJson('/api/conversations')->assertUnauthorized();
         $this->actingAs($this->citizen, 'sanctum')->getJson('/api/conversations')->assertForbidden();
         $this->actingAs($this->makeUser('boss', 'admin'), 'sanctum')->getJson('/api/conversations')->assertOk();
+        $this->actingAs($this->makeUser('officer', 'staff'), 'sanctum')->getJson('/api/conversations')->assertOk();
     }
 }

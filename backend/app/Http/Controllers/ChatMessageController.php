@@ -142,7 +142,9 @@ class ChatMessageController extends Controller
      * Mark messages as read (admin or user view).
      *
      * Optional `reader_id`: only messages sent by the OTHER party are marked,
-     * and a read receipt is pushed over WebSocket.
+     * and a read receipt is pushed over WebSocket. The two parties are the
+     * citizen who owns the conversation and the agents (admin and staff), so
+     * an agent never marks another agent's message as seen.
      */
     public function markAsRead(Request $request, $conversationId)
     {
@@ -152,7 +154,10 @@ class ChatMessageController extends Controller
             ->where('is_read', false);
 
         if ($readerId) {
-            $query->where('sender_id', '!=', $readerId);
+            $citizenId = ChatConversation::where('id', $conversationId)->value('user_id');
+            $readerIsCitizen = (int) $readerId === (int) $citizenId;
+
+            $query->where('sender_id', $readerIsCitizen ? '!=' : '=', $citizenId);
         }
 
         $updated = $query->update(['is_read' => true]);

@@ -265,7 +265,8 @@ function AdminRealAgent() {
         }
       },
       onRead: (e) => {
-        if (parseInt(e.reader_id) === adminId) return;
+        // Only the citizen reading counts as "Seen", not another agent.
+        if (parseInt(e.reader_id) !== parseInt(selectedConversation?.user_id)) return;
         setMessages((prev) =>
           prev.map((m) => (m.sender === "agent" ? { ...m, isRead: true } : m))
         );
