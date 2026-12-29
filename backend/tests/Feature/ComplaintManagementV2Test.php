@@ -211,6 +211,9 @@ class ComplaintManagementV2Test extends TestCase
         $high = $this->makeComplaint(['priority' => 'High']);
         $med  = $this->makeComplaint(['priority' => 'Medium']);
 
+        // The admin list requires an authenticated admin (RBAC)
+        Sanctum::actingAs($this->admin);
+
         $ids = collect($this->getJson('/api/admin/complaints?sort=urgency')->assertOk()->json('data'))->pluck('id');
         $this->assertSame([$high->id, $med->id, $low->id], $ids->all());
 
@@ -397,7 +400,9 @@ class ComplaintManagementV2Test extends TestCase
             ->assertJsonPath('complaint.responses.0.photos.0.original_name', 'after.jpg');
 
         $path = \App\Models\ComplaintResponsePhoto::first()->path;
-        Storage::disk('public')->assertExists($path);
+        /** @var \Illuminate\Filesystem\FilesystemAdapter $disk */
+        $disk = Storage::disk('public');
+        $disk->assertExists($path);
 
         $this->patchJson("/api/admin/complaints/{$c->id}/status", ['status' => 'Resolved'])->assertOk();
         $this->assertSame('Resolved', $c->fresh()->status);
