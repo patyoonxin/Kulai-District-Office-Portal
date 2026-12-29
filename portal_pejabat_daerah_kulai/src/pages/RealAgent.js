@@ -166,7 +166,7 @@ function RealAgent() {
     }
   );
 
-  const agentOnline = others.some((m) => m.role === "admin");
+  const agentOnline = others.some((m) => m.role === "admin" || m.role === "staff");
 
   // ============================================
   // AUTO SCROLL
@@ -222,7 +222,7 @@ function RealAgent() {
               }`}
             />
             {agentOnline
-              ? t("agent-online", "An admin is online in this chat")
+              ? t("agent-online", "An agent is online in this chat")
               : t("connected-with-admin-support", "Connected with admin support")}
           </p>
         </div>
