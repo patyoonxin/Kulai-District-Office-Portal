@@ -2,11 +2,14 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { authAPI } from '../services/api';
 import { StarIcon } from "@heroicons/react/24/solid";
+import PasswordInput from '../components/Common/PasswordInput';
+import PasswordStrength, { isStrongPassword } from '../components/Common/PasswordStrength';
 
 function Register() {
   const [formData, setFormData] = useState({
     name: '',
     phoneNo: '',
+    email: '',
     password: '',
     password_confirmation: '',
   });
@@ -27,6 +30,12 @@ function Register() {
   setLoading(true);
   setError('');
 
+    if (!isStrongPassword(formData.password)) {
+    setError('Password does not meet all the requirements');
+    setLoading(false);
+    return;
+  }
+
   if (formData.password !== formData.password_confirmation) {
     setError('Passwords do not match');
     setLoading(false);
@@ -39,6 +48,7 @@ function Register() {
     const res = await authAPI.register(
       formData.name,
       formData.phoneNo,
+      formData.email,
       formData.password,
       formData.password_confirmation
     );
@@ -46,7 +56,7 @@ function Register() {
     console.log("success:", res.data);
 
     navigate('/verify-otp', {
-      state: { phoneNo: formData.phoneNo }
+      state: { email: formData.email }
     });
 
   } catch (err) {
@@ -112,11 +122,24 @@ function Register() {
               />
             </div>
 
+            {/* Email */}
+            <div className="form-group">
+              <label className="form-label">Email</label>
+              <input
+                type="email"
+                name="email"
+                value={formData.email}
+                onChange={handleChange}
+                className="form-input"
+                placeholder="you@example.com"
+                required
+              />
+            </div>
+
             {/* Password */}
             <div className="form-group">
               <label className="form-label">Password</label>
-              <input
-                type="password"
+              <PasswordInput
                 name="password"
                 value={formData.password}
                 onChange={handleChange}
@@ -124,13 +147,13 @@ function Register() {
                 placeholder="••••••••"
                 required
               />
+              <PasswordStrength password={formData.password} />
             </div>
 
             {/* Confirm Password */}
             <div className="form-group">
               <label className="form-label">Confirm Password</label>
-              <input
-                type="password"
+              <PasswordInput
                 name="password_confirmation"
                 value={formData.password_confirmation}
                 onChange={handleChange}

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { DevicePhoneMobileIcon } from "@heroicons/react/24/solid";
+import { EnvelopeIcon } from "@heroicons/react/24/solid";
 
 function VerifyOtp() {
   const [otp, setOtp] = useState('');
@@ -10,7 +10,7 @@ function VerifyOtp() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const phoneNo = location.state?.phoneNo;
+  const email = location.state?.email;
 
   const handleVerify = async () => {
     setLoading(true);
@@ -18,7 +18,7 @@ function VerifyOtp() {
       const res = await fetch('http://127.0.0.1:8000/api/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone_number: phoneNo, otp }),
+        body: JSON.stringify({ email, otp }),
       });
 
       const data = await res.json();
@@ -40,18 +40,18 @@ function VerifyOtp() {
 
         {/* Header */}
         <div className="flex flex-col items-center text-center mb-8 slide-in-left pt-6">
-          <div className="text-4xl mb-4"><DevicePhoneMobileIcon className="h-12 w-12 text-black" /></div>
+          <div className="text-4xl mb-4"><EnvelopeIcon className="h-12 w-12 text-black" /></div>
           <h1 className="text-3xl font-bold text-gray-900 mb-2">Verify OTP</h1>
-          <p className="text-gray-600">Enter the OTP sent to your phone</p>
+          <p className="text-gray-600">Enter the OTP sent to your email</p>
         </div>
 
         {/* Card */}
         <div className="card fade-in">
 
-          {/* Phone display */}
+          {/* Email display */}
           <div className="mb-6 p-3 bg-blue-50 border border-blue-100 rounded-lg text-center">
             <p className="text-sm text-gray-500">OTP sent to</p>
-            <p className="text-blue-700 font-semibold">{phoneNo}</p>
+            <p className="text-blue-700 font-semibold">{email}</p>
           </div>
 
           {/* OTP Input */}
